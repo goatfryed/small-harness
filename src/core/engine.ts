@@ -1,0 +1,283 @@
+import { ordered, type Step, type Transition, type Workflow } from "./workflow.ts";
+
+/** Key-value storage for runs; `ctx.storage` in OpenCode. */
+export interface Store {
+  get(key: string): Promise<unknown>;
+  set(key: string, value: Run): Promise<void>;
+}
+
+/** Loads a workflow definition by id. */
+export type Loader = (id: string) => Promise<Workflow>;
+
+export interface Run {
+  workflow: string;
+  current: string;
+  /** Whether the current step is final; stored so replacing a run does not depend on its workflow file. */
+  settled: boolean;
+  visits: Record<string, number>;
+  history: HistoryEntry[];
+}
+
+export type HistoryEntry =
+  | {
+      type: "transition";
+      from: string;
+      transition: string;
+      to: string;
+      verified?: boolean;
+      evidenceAbstract?: string;
+    }
+  | { type: "escalation"; step: string; escalationAbstract: string };
+
+export interface StepInfo {
+  id: string;
+  label: string;
+  active: boolean;
+  summary?: string;
+  instructions?: string;
+  verify?: string;
+  final?: boolean;
+  transitions: TransitionInfo[];
+  visits: number;
+}
+
+export interface WorkflowInfo {
+  id: string;
+  name: string;
+  description?: string;
+  instructions?: string;
+}
+
+/** What the agent needs to act in a step: the workflow's global context and the step itself. */
+export interface StepContext {
+  workflow: WorkflowInfo;
+  step: StepInfo;
+}
+
+export interface TransitionInfo {
+  id: string;
+  to: string;
+  when?: string;
+  verify?: string;
+  requireStepVerified: boolean;
+}
+
+/** A call the agent can correct; its message says how. */
+export class FlowError extends Error {}
+
+/** Runs workflows bound to sessions, as specified in spec/tools.md. */
+export class Engine {
+  /** Per-session queue, so read–modify–write operations on a run never interleave. */
+  private readonly queues = new Map<string, Promise<unknown>>();
+
+  constructor(
+    private readonly store: Store,
+    private readonly load: Loader,
+  ) {}
+
+  start(session: string, workflowId: string, stepId?: string): Promise<StepContext> {
+    return this.serial(session, async () => {
+      const existing = await this.run(session);
+      if (existing && !existing.settled) {
+        throw new FlowError(
+          `Workflow "${existing.workflow}" is still active at step "${existing.current}"; continue it before starting another.`,
+        );
+      }
+      const workflow = await this.load(workflowId);
+      const entries = workflow.steps.filter((step) => step.entry);
+      const ids = entries.map((step) => step.id).join(", ");
+      if (entries.length === 0) throw new FlowError(`"${workflowId}" has no entry step, so it cannot be started.`);
+      const first = stepId ? entries.find((step) => step.id === stepId) : entries.length === 1 ? entries[0] : undefined;
+      if (!first) {
+        throw new FlowError(
+          stepId
+            ? `"${stepId}" is not an entry step of "${workflowId}". Entry steps: ${ids}.`
+            : `"${workflowId}" has several entry steps; pass one as step: ${ids}.`,
+        );
+      }
+      const run: Run = {
+        workflow: workflowId,
+        current: first.id,
+        settled: first.final,
+        visits: { [first.id]: 1 },
+        history: [],
+      };
+      await this.store.set(key(session), run);
+      return { workflow: workflowInfo(workflowId, workflow), step: info(first, run, true) };
+    });
+  }
+
+  /** The current step, always with instructions. */
+  async current(session: string): Promise<StepContext> {
+    const run = await this.active(session);
+    const workflow = await this.load(run.workflow);
+    return { workflow: workflowInfo(run.workflow, workflow), step: info(find(workflow, run.current), run, true) };
+  }
+
+  /** All steps, or `from` and the steps reachable from it within `lookahead` transitions; never with instructions. */
+  async steps(session: string, options: { from?: string; lookahead?: number } = {}): Promise<StepInfo[]> {
+    const run = await this.active(session);
+    const workflow = await this.load(run.workflow);
+    const steps = options.from
+      ? reachable(workflow, find(workflow, options.from), options.lookahead ?? 0)
+      : workflow.steps;
+    return steps.map((step) => info(step, run, false));
+  }
+
+  transition(
+    session: string,
+    input: { transition: string; verified?: boolean; evidenceAbstract?: string },
+  ): Promise<StepInfo> {
+    return this.serial(session, async () => {
+      const run = await this.active(session);
+      const workflow = await this.load(run.workflow);
+      const step = find(workflow, run.current);
+      const transition = step.transitions.find((candidate) => candidate.id === input.transition);
+      if (!transition) {
+        const ids = step.transitions.map((candidate) => candidate.id).join(", ") || "none";
+        throw new FlowError(`Step "${step.id}" has no transition "${input.transition}". Transitions: ${ids}.`);
+      }
+      const gates = gatesOf(step, transition);
+      if (gates.length > 0 && input.verified !== true) {
+        throw new FlowError(
+          [
+            `Transition "${transition.id}" is gated. Check against evidence:`,
+            ...gates.map((gate) => `- ${gate}`),
+            "If the checks hold, call again with verified: true and name the evidence in evidenceAbstract.",
+            "If this route still applies but a check fails, stay in the step and fix the gap, or use `escalate`.",
+            "Choose a different transition only if the facts behind your choice have changed.",
+          ].join("\n"),
+        );
+      }
+      const target = find(workflow, transition.to);
+      run.history.push({
+        type: "transition",
+        from: step.id,
+        transition: transition.id,
+        to: target.id,
+        ...(gates.length > 0 && { verified: true }),
+        ...(input.evidenceAbstract && { evidenceAbstract: input.evidenceAbstract }),
+      });
+      run.current = target.id;
+      run.settled = target.final;
+      run.visits[target.id] = visits(run, target.id) + 1;
+      await this.store.set(key(session), run);
+      return info(target, run, visits(run, target.id) === 1);
+    });
+  }
+
+  escalate(session: string, escalationAbstract: string): Promise<StepInfo> {
+    return this.serial(session, async () => {
+      const run = await this.active(session);
+      const workflow = await this.load(run.workflow);
+      run.history.push({ type: "escalation", step: run.current, escalationAbstract });
+      await this.store.set(key(session), run);
+      return info(find(workflow, run.current), run, false);
+    });
+  }
+
+  async history(session: string, step?: string): Promise<{ workflow: string; entries: HistoryEntry[] }> {
+    const run = await this.active(session);
+    if (step) find(await this.load(run.workflow), step);
+    const entries = step
+      ? run.history.filter((entry) =>
+          entry.type === "escalation" ? entry.step === step : entry.from === step || entry.to === step,
+        )
+      : run.history;
+    return { workflow: run.workflow, entries };
+  }
+
+  /** Runs `operation` after earlier operations on the same session have finished. */
+  private serial<T>(session: string, operation: () => Promise<T>): Promise<T> {
+    const previous = this.queues.get(session) ?? Promise.resolve();
+    const result = previous.catch(() => {}).then(operation);
+    const queued = result.catch(() => {});
+    this.queues.set(session, queued);
+    void queued.then(() => {
+      if (this.queues.get(session) === queued) this.queues.delete(session);
+    });
+    return result;
+  }
+
+  private async run(session: string): Promise<Run | undefined> {
+    return (await this.store.get(key(session))) as Run | undefined;
+  }
+
+  private async active(session: string): Promise<Run> {
+    const run = await this.run(session);
+    if (!run) throw new FlowError("No workflow is running in this session; start one with `workflow_start`.");
+    return run;
+  }
+}
+
+function key(session: string): string {
+  return `run/${session}`;
+}
+
+/** Visit count by own property, so step ids such as `constructor` count from zero. */
+function visits(run: Run, id: string): number {
+  return Object.hasOwn(run.visits, id) ? (run.visits[id] ?? 0) : 0;
+}
+
+function find(workflow: Workflow, id: string): Step {
+  const step = workflow.steps.find((candidate) => candidate.id === id);
+  if (!step) {
+    const ids = workflow.steps.map((candidate) => candidate.id).join(", ");
+    throw new FlowError(`Workflow "${workflow.name}" has no step "${id}". Steps: ${ids}.`);
+  }
+  return step;
+}
+
+/** The verify texts that gate a transition: its own, and the step's if it requires it. */
+function gatesOf(step: Step, transition: Transition): string[] {
+  return [transition.verify, transition.requireStepVerified ? step.verify : undefined].filter(
+    (gate): gate is string => gate !== undefined,
+  );
+}
+
+/** `start`, then the steps reachable from it in up to `depth` transitions, nearest first. */
+function reachable(workflow: Workflow, start: Step, depth: number): Step[] {
+  const found = [start];
+  const seen = new Set([start.id]);
+  let frontier = [start];
+  for (let level = 0; level < depth; level++) {
+    const next: Step[] = [];
+    for (const transition of frontier.flatMap((step) => ordered(step.transitions))) {
+      if (seen.has(transition.to)) continue;
+      seen.add(transition.to);
+      next.push(find(workflow, transition.to));
+    }
+    found.push(...next);
+    frontier = next;
+  }
+  return found;
+}
+
+function workflowInfo(id: string, workflow: Workflow): WorkflowInfo {
+  return {
+    id,
+    name: workflow.name,
+    ...(workflow.description && { description: workflow.description }),
+    ...(workflow.instructions && { instructions: workflow.instructions }),
+  };
+}
+
+function info(step: Step, run: Run, withInstructions: boolean): StepInfo {
+  return {
+    id: step.id,
+    label: step.label,
+    active: run.current === step.id,
+    ...(step.summary && { summary: step.summary }),
+    ...(withInstructions && step.instructions && { instructions: step.instructions }),
+    ...(step.verify && { verify: step.verify }),
+    ...(step.final && { final: true }),
+    transitions: ordered(step.transitions).map((transition) => ({
+      id: transition.id,
+      to: transition.to,
+      ...(transition.when && { when: transition.when }),
+      ...(transition.verify && { verify: transition.verify }),
+      requireStepVerified: transition.requireStepVerified,
+    })),
+    visits: visits(run, step.id),
+  };
+}

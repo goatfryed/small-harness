@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Workflow",
+  "description": "A workflow an agent follows step by step. Unknown keys are not allowed; the parser behind `agentflow export` ignores them, so drafts with new keys still render.",
+  "type": "object",
+  "required": ["name"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Name of the workflow."
+    },
+    "description": {
+      "type": "string",
+      "description": "What the workflow achieves and who uses it."
+    },
+    "instructions": {
+      "type": "string",
+      "description": "Instructions that apply to the whole workflow, such as an output style or a rule for every step. Always given together with the current step."
+    },
+    "steps": {
+      "type": "object",
+      "description": "Steps keyed by id.",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/step" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][\\w-]*$",
+      "description": "Letters, digits, \"_\" or \"-\", starting with a letter."
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Step title. Defaults to the step id."
+        },
+        "entry": {
+          "type": ["boolean", "string"],
+          "description": "Marks a step where the workflow can start. A string names the trigger, such as \"request\"."
+        },
+        "final": {
+          "type": "boolean",
+          "description": "Entering this step settles the workflow; the step id is the outcome. Outgoing transitions still allow continuing. To gate the outcome, put `verify` on the transitions into this step."
+        },
+        "summary": {
+          "type": "string",
+          "description": "The gist of the step. Always shown."
+        },
+        "instructions": {
+          "type": "string",
+          "description": "Full instructions for the step. Shown on the first visit and on request."
+        },
+        "verify": {
+          "type": "string",
+          "description": "Done criteria. Gates the transitions that require it, by default the default transition, and may be repeated for confirmation. On a final step without such transitions, advisory for whoever receives the outcome."
+        },
+        "transitions": {
+          "type": "object",
+          "description": "Where to go next, keyed by transition id. Conditional transitions are checked first; a transition without `when` is the default.",
+          "additionalProperties": { "$ref": "#/$defs/transition" }
+        }
+      }
+    },
+    "transition": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/id",
+          "description": "Shorthand: the id of the target step."
+        },
+        {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "to": {
+              "$ref": "#/$defs/id",
+              "description": "Target step id. Defaults to the transition id."
+            },
+            "when": {
+              "type": "string",
+              "description": "When to take the transition, written to complete \"if …\"."
+            },
+            "verify": {
+              "type": "string",
+              "description": "Gate for this transition only."
+            },
+            "require-step-verified": {
+              "type": "boolean",
+              "description": "Whether the step's `verify` also gates this transition. Defaults to true for the default transition and false for conditional ones."
+            }
+          }
+        }
+      ]
+    }
+  }
+}

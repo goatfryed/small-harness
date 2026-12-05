@@ -1,0 +1,142 @@
+export interface Workflow {
+  name: string;
+  description?: string;
+  /** Instructions that apply to the whole workflow; always given with the current step. */
+  instructions?: string;
+  steps: Step[];
+}
+
+export interface Step {
+  id: string;
+  label: string;
+  /** Set when the workflow can start here; `label` names the trigger, if given. */
+  entry?: { label?: string };
+  /** Entering this step settles the workflow; the step id is the outcome. */
+  final: boolean;
+  /** The gist of the step; always shown. */
+  summary?: string;
+  /** Full instructions; shown on the first visit and on request. */
+  instructions?: string;
+  /**
+   * Done criteria: gate for transitions that require it, by default the default transition; may be repeated for confirmation.
+   * On a final step without such transitions, advisory for whoever receives the outcome.
+   */
+  verify?: string;
+  transitions: Transition[];
+}
+
+export interface Transition {
+  /** The transition's key in the YAML. */
+  id: string;
+  /** Id of a step. */
+  to: string;
+  /** Clause completing "if …"; a transition without one is the default. */
+  when?: string;
+  /** Gate that applies only to this transition. */
+  verify?: string;
+  /** Whether the step's `verify` gates this transition; defaults to true for the default transition. */
+  requireStepVerified: boolean;
+}
+
+/** Conditional transitions first, in their YAML order; the default last. */
+export function ordered(transitions: Transition[]): Transition[] {
+  return [...transitions.filter((t) => t.when), ...transitions.filter((t) => !t.when)];
+}
+
+/** Input the converter cannot turn into working output. */
+export class WorkflowError extends Error {}
+
+/** Ids end up in the Mermaid graph, which breaks on spaces and symbols. */
+const ID = /^[A-Za-z][\w-]*$/;
+
+type Data = Record<string, unknown>;
+
+export function parseWorkflow(source: string): Workflow {
+  const data = record(Bun.YAML.parse(source), "workflow");
+
+  const workflow: Workflow = {
+    name: required(text(data.name, "name"), "name"),
+    description: text(data.description, "description"),
+    instructions: text(data.instructions, "instructions"),
+    steps: Object.entries(record(data.steps ?? {}, "steps")).map(([id, value]) => parseStep(id, value)),
+  };
+  validate(workflow);
+  return workflow;
+}
+
+function parseStep(id: string, value: unknown): Step {
+  const path = `steps.${id}`;
+  const data = record(value ?? {}, path);
+  return {
+    id,
+    label: text(data.label, `${path}.label`) ?? id,
+    entry: parseEntry(data.entry, `${path}.entry`),
+    final: flag(data.final, `${path}.final`),
+    summary: text(data.summary, `${path}.summary`),
+    instructions: text(data.instructions, `${path}.instructions`),
+    verify: text(data.verify, `${path}.verify`),
+    transitions: Object.entries(record(data.transitions ?? {}, `${path}.transitions`)).map(([key, value]) =>
+      parseTransition(key, value, `${path}.transitions.${key}`),
+    ),
+  };
+}
+
+/** `true` or a label marks an entry; `false` or nothing does not. */
+function parseEntry(value: unknown, path: string): Step["entry"] {
+  if (typeof value === "string") return { label: text(value, path) };
+  return flag(value, path) ? {} : undefined;
+}
+
+function parseTransition(id: string, value: unknown, path: string): Transition {
+  if (typeof value === "string") return { id, to: value, requireStepVerified: true };
+  const data = record(value ?? {}, path);
+  const when = text(data.when, `${path}.when`);
+  const require = data["require-step-verified"];
+  return {
+    id,
+    to: text(data.to, `${path}.to`) ?? id,
+    when,
+    verify: text(data.verify, `${path}.verify`),
+    requireStepVerified: require == null ? !when : flag(require, `${path}.require-step-verified`),
+  };
+}
+
+/** Only checks what would otherwise produce broken output; design choices are left to the author. */
+function validate(workflow: Workflow): void {
+  const stepIds = new Set(workflow.steps.map((step) => step.id));
+
+  for (const id of stepIds) {
+    if (!ID.test(id)) throw new WorkflowError(`invalid id "${id}": use letters, digits, "_" or "-"`);
+  }
+  for (const step of workflow.steps) {
+    for (const transition of step.transitions) {
+      if (!stepIds.has(transition.to)) {
+        throw new WorkflowError(`steps.${step.id}.transitions.${transition.id}: no step "${transition.to}"`);
+      }
+    }
+  }
+}
+
+function record(value: unknown, path: string): Data {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new WorkflowError(`${path}: expected a mapping`);
+  }
+  return value as Data;
+}
+
+function flag(value: unknown, path: string): boolean {
+  if (value === undefined || value === null) return false;
+  if (typeof value !== "boolean") throw new WorkflowError(`${path}: expected true or false`);
+  return value;
+}
+
+function text(value: unknown, path: string): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") throw new WorkflowError(`${path}: expected text`);
+  return value.trim() || undefined;
+}
+
+function required<T>(value: T | undefined, path: string): T {
+  if (value === undefined) throw new WorkflowError(`${path}: required`);
+  return value;
+}
