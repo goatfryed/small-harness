@@ -26,7 +26,7 @@
     },
     "collaborators": {
       "type": "object",
-      "description": "Collaborator defaults keyed by name, merged over built-in defaults and under step fields.",
+      "description": "Shared collaborator fields by name; step fields take precedence.",
       "additionalProperties": { "$ref": "#/$defs/collaborator" }
     },
     "steps": {
@@ -37,30 +37,27 @@
     }
   },
   "$defs": {
-    "collaborator": {
+    "collaboratorFields": {
       "type": "object",
-      "additionalProperties": false,
-      "description": "Partial defaults; agent or model implies role subagent after merging.",
       "properties": {
-        "role": { "const": "subagent", "description": "Omit for a party the agent works with." },
-        "agent": { "type": "string", "description": "Concrete agent id; if omitted the acting agent chooses." },
-        "prompt": { "type": "string" },
-        "class": { "enum": ["autonomous", "subagent", "co_work", "human_loop"], "description": "Diagram class; defaults to subagent for subagents and co_work otherwise." },
-        "model": { "type": "string", "description": "Only for a subagent." }
+        "role": { "const": "subagent", "description": "`subagent`, or omit for someone the agent works with." },
+        "agent": { "type": "string", "description": "Agent id when it differs from the name." },
+        "model": { "type": "string", "description": "Model for a subagent." },
+        "prompt": { "type": "string", "description": "Message to hand over." },
+        "class": { "enum": ["autonomous", "subagent", "co_work", "human_loop"], "description": "Diagram class only." }
       }
     },
+    "collaborator": {
+      "$ref": "#/$defs/collaboratorFields",
+      "unevaluatedProperties": false
+    },
     "stepCollaborator": {
-      "type": "object",
+      "$ref": "#/$defs/collaboratorFields",
       "required": ["name"],
-      "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "minLength": 1 },
-        "role": { "const": "subagent" },
-        "agent": { "type": "string", "description": "Implies role subagent after merging." },
-        "prompt": { "type": "string" },
-        "class": { "enum": ["autonomous", "subagent", "co_work", "human_loop"] },
-        "model": { "type": "string", "description": "Implies role subagent after merging." }
-      }
+        "name": { "type": "string", "minLength": 1, "description": "Agent id, or `@name` for other collaborators." }
+      },
+      "unevaluatedProperties": false
     },
     "id": {
       "type": "string",
@@ -93,7 +90,7 @@
         },
         "collaboration": {
           "type": "array",
-          "description": "Strings are names; fields merge from built-in defaults, workflow collaborators, then step fields. Agent or model implies role subagent; the OpenCode plugin also resolves role-less names matching host agent ids. @developer and @user default to human_loop; @requester and @parent to co_work. Class priority: autonomous < subagent < co_work < human_loop; no collaborators means autonomous.",
+          "description": "Who works on the step. A string is a collaborator name.",
           "items": { "oneOf": [{ "type": "string", "minLength": 1 }, { "$ref": "#/$defs/stepCollaborator" }] }
         },
         "verify": {
