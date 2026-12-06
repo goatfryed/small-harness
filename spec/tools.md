@@ -59,7 +59,7 @@ If the current step no longer exists, calls instruct the agent to escalate.
 | Field | When it is returned |
 | --- | --- |
 | `summary`, `verify`, `transitions` | Always. |
-| `delegation` | When specified; informative only, the engine does not dispatch. |
+| `collaboration` | When specified, as a resolved array. |
 | `instructions` | On the first visit of a step, and from `workflow_current`. Never for a step the run is not in. |
 | Workflow `instructions` | From `workflow_start` and `workflow_current`, with the step they return. |
 
@@ -77,12 +77,6 @@ and keeps the overview small by leaving out instructions.
 `lookahead` follows transitions forward; how the run got somewhere is in `history`.
 `active` marks the step the run is in; `visits` tells the agent whether it has been in a step before.
 A workflow has no other step states: the run is in exactly one step, and it is settled when that step is final.
-Delegation may name an `agent`, `model`, and `prompt_template`.
-The parser rejects unknown delegation keys to catch typos.
-`agent: developer` marks a developer approval or decision.
-The plain-text template may contain placeholders such as `{name}`; they are not interpolated.
-Step `style` and workflow `styles` only affect exported Mermaid diagrams.
-Style names must be built in or defined in `styles`, and definitions must be single-line text without semicolons or backticks.
 
 ## Gates
 

@@ -20,9 +20,14 @@
     },
     "styles": {
       "type": "object",
-      "description": "Mermaid class definitions for the exported diagram, keyed by class name; adds classes or overrides built-in ones: current_agent, subagent_process, subagent_utility, approval_gate, developer_approval_gate, handoff_agent_flow, state.",
+      "description": "Overrides diagram classes autonomous, subagent, co-work, human-in-the-loop, final, and entry.",
       "propertyNames": { "$ref": "#/$defs/id" },
       "additionalProperties": { "type": "string", "pattern": "^[^\\r\\n;`]+$", "description": "One line, without semicolons or backticks." }
+    },
+    "collaborators": {
+      "type": "object",
+      "description": "Collaborator defaults keyed by name, merged over built-in defaults and under step fields.",
+      "additionalProperties": { "$ref": "#/$defs/collaborator" }
     },
     "steps": {
       "type": "object",
@@ -32,6 +37,30 @@
     }
   },
   "$defs": {
+    "collaborator": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": { "enum": ["role", "subagent"], "description": "Defaults to role after merging." },
+        "prompt": { "type": "string" },
+        "class": { "enum": ["autonomous", "subagent", "co-work", "human-in-the-loop"], "description": "Diagram class; defaults to subagent for subagents and co-work for roles." },
+        "model": { "type": "string", "description": "Only for a subagent." }
+      },
+      "allOf": [{ "if": { "properties": { "type": { "const": "role" } }, "required": ["type"] }, "then": { "not": { "required": ["model"] } } }]
+    },
+    "stepCollaborator": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "enum": ["role", "subagent"] },
+        "prompt": { "type": "string" },
+        "class": { "enum": ["autonomous", "subagent", "co-work", "human-in-the-loop"] },
+        "model": { "type": "string" }
+      },
+      "allOf": [{ "if": { "properties": { "type": { "const": "role" } }, "required": ["type"] }, "then": { "not": { "required": ["model"] } } }]
+    },
     "id": {
       "type": "string",
       "pattern": "^[A-Za-z][\\w-]*$",
@@ -61,19 +90,10 @@
           "type": "string",
           "description": "Full instructions for the step. Shown on the first visit and on request."
         },
-        "delegation": {
-          "type": "object",
-          "description": "Who carries out the step. Informative: shown to the agent, never dispatched.",
-          "additionalProperties": false,
-          "properties": {
-            "agent": { "type": "string", "description": "Agent that carries out the step; `developer` marks a developer decision or approval." },
-            "model": { "type": "string", "description": "Model for the agent, as provider/model." },
-            "prompt_template": { "type": "string", "description": "What to hand to the agent. Plain text; placeholders such as {name} are not interpolated." }
-          }
-        },
-        "style": {
-          "$ref": "#/$defs/id",
-          "description": "Diagram class overriding the default: state for final steps, developer_approval_gate for developer delegation, subagent_process for other delegation, current_agent otherwise. Must be built in or defined in styles."
+        "collaboration": {
+          "type": "array",
+          "description": "Collaborators; strings name roles, merged with workflow and built-in defaults. @developer and @user default to human-in-the-loop; @requester and @parent to co-work. The highest class determines the diagram color: autonomous < subagent < co-work < human-in-the-loop. No collaborators means autonomous.",
+          "items": { "oneOf": [{ "type": "string", "minLength": 1 }, { "$ref": "#/$defs/stepCollaborator" }] }
         },
         "verify": {
           "type": "string",

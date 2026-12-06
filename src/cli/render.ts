@@ -62,13 +62,14 @@ function mermaid(workflow: Workflow): string {
   const index = new Map(workflow.steps.map((step, position) => [step.id, position]));
   const node = (id: string) => `step${index.get(id)}`;
   const entries = workflow.steps.filter((step) => step.entry);
-  const stepStyle = (step: Step) => step.style ?? (step.final ? "state" : step.delegation?.agent === "developer"
-    ? "developer_approval_gate" : step.delegation ? "subagent_process" : "current_agent");
-  const used = new Set([...entries.map(() => "state"), ...workflow.steps.map(stepStyle)]);
+  const priority = ["autonomous", "subagent", "co-work", "human-in-the-loop"];
+  const stepStyle = (step: Step) => priority[Math.max(0, ...(step.collaboration ?? []).map((c) => priority.indexOf(c.class)))]!;
+  const used = new Set([...workflow.steps.map(stepStyle), ...(workflow.steps.some((step) => step.final) ? ["final"] : []), ...(entries.length ? ["entry"] : [])]);
   const styles = { ...STYLES, ...workflow.styles };
+  const className = (name: string) => name.replaceAll("-", "_");
   const nodes = [
-    ...entries.map((step) => `    entry${index.get(step.id)}(["${label(step.entry?.label ?? "start")}"]):::state`),
-    ...workflow.steps.map((step) => `    ${node(step.id)}${step.final ? `(("${label(step.label)}"))` : `("${label(step.label)}")`}:::${stepStyle(step)}`),
+    ...entries.map((step) => `    entry${index.get(step.id)}(["${label(step.entry?.label ?? "start")}"]):::entry`),
+    ...workflow.steps.map((step) => `    ${node(step.id)}${step.final ? `(("${label(step.label)}"))` : `("${label(step.label)}")`}`),
   ];
   const edges = [
     ...entries.map((step) => `    entry${index.get(step.id)} --> ${node(step.id)}`),
@@ -87,9 +88,11 @@ function mermaid(workflow: Workflow): string {
     "flowchart TB",
     ...nodes,
     "",
+    ...workflow.steps.flatMap((step) => [`    class ${node(step.id)} ${className(stepStyle(step))}`, ...(step.final ? [`    class ${node(step.id)} final`] : [])]),
+    "",
     ...edges,
     "",
-    ...[...used].filter((name) => Object.hasOwn(styles, name)).map((name) => `    classDef ${name} ${styles[name]}`),
+    ...[...priority, "final", "entry"].filter((name) => used.has(name)).map((name) => `    classDef ${className(name)} ${styles[name]}`),
     "```",
   ].join("\n");
 }
@@ -98,14 +101,14 @@ function stepSection(step: Step, workflow: Workflow): string {
   const parts = [`### ${step.label} (\`${step.id}\`)`];
   if (step.summary) parts.push(step.summary);
   if (step.final) parts.push(`This is a **final** step: entering it settles the workflow with outcome \`${step.id}\`.`);
-  if (step.delegation) {
-    const { agent, model, prompt_template } = step.delegation;
-    parts.push("#### Delegate");
-    if (agent) parts.push(`Agent: \`${agent}\`.`);
-    if (model) parts.push(`Model: \`${model}\`.`);
-    if (prompt_template) {
-      const fence = "`".repeat(Math.max(3, ...[...prompt_template.matchAll(/`+/g)].map((match) => match[0].length + 1)));
-      parts.push("Prompt template:", `${fence}\n${prompt_template}\n${fence}`);
+  if (step.collaboration?.length) {
+    parts.push("#### Collaboration");
+    for (const collaborator of step.collaboration) {
+      parts.push(`- \`${collaborator.name}\` (${collaborator.type}, ${collaborator.class})${collaborator.model ? `, model: \`${collaborator.model}\`` : ""}`);
+      if (collaborator.prompt) {
+        const fence = "`".repeat(Math.max(3, ...[...collaborator.prompt.matchAll(/`+/g)].map((match) => match[0].length + 1)));
+        parts.push(`${fence}\n${collaborator.prompt}\n${fence}`);
+      }
     }
   }
   if (step.instructions) parts.push("#### Instructions", step.instructions);

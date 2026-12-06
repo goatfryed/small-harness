@@ -33,17 +33,24 @@ config:
     layout: elk
 ---
 flowchart TB
-    entry0(["greeting requested"]):::state
-    step0("Ask for the name"):::current_agent
-    step1(("Reply")):::state
-    step2(("Salty reply")):::state
+    entry0(["greeting requested"]):::entry
+    step0("Ask for the name")
+    step1(("Reply"))
+    step2(("Salty reply"))
+
+    class step0 autonomous
+    class step1 autonomous
+    class step1 final
+    class step2 autonomous
+    class step2 final
 
     entry0 --> step0
     step0 -->|"declined"| step2
     step0 -->|"default"| step1
 
-    classDef state fill:#1A1A1A,stroke:#777D89
-    classDef current_agent fill:#30243B,stroke:#A78BCA,stroke-width:2px
+    classDef autonomous fill:#1B3029,stroke:#2D936C,stroke-width:2px
+    classDef final stroke-width:6px,stroke-dasharray:7 4
+    classDef entry fill:#1A1A1A,stroke:#777D89
 ```
 
 ## Steps

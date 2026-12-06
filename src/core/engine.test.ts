@@ -59,12 +59,12 @@ test("runs a workflow from its entry step to a final step", async () => {
   ]);
 });
 
-test("returns delegation guidance in step information", async () => {
-  const delegated = parseWorkflow("name: Delegate\nsteps:\n  ask:\n    entry: true\n    delegation:\n      agent: developer\n      prompt_template: 'Review {item}.'\n");
+test("returns resolved collaboration in step information", async () => {
+  const delegated = parseWorkflow("name: Delegate\nsteps:\n  ask:\n    entry: true\n    collaboration:\n      - name: '@developer'\n        prompt: 'Review {item}.'\n");
   const flow = new Engine({ get: async () => undefined, set: async () => {} }, async () => delegated);
-  expect((await flow.start("s", "delegate")).step.delegation).toMatchObject({
-    agent: "developer", prompt_template: "Review {item}.",
-  });
+  expect((await flow.start("s", "delegate")).step.collaboration).toEqual([
+    { name: "@developer", type: "role", class: "human-in-the-loop", prompt: "Review {item}." },
+  ]);
 });
 
 test("gives instructions only on the first visit, and on request", async () => {
