@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Workflow",
-  "description": "A workflow an agent follows step by step. Unknown keys are not allowed; the parser behind `agentflow export` ignores them, so drafts with new keys still render.",
+  "description": "A workflow an agent follows step by step. Unknown keys are not allowed; the parser ignores them except within delegation.",
   "type": "object",
   "required": ["name"],
   "additionalProperties": false,

@@ -78,7 +78,7 @@ Diagram defaults distinguish current-agent work, delegated work, developer decis
 Use `style` and `styles` to select and define Mermaid classes.
 Styles must be built in or defined in `styles`; definitions must be single-line text without semicolons or backticks.
 The JSON Schema is strict: `agentflow validate` and editors report unknown keys, such as typos or renamed keys.
-The parser behind `agentflow export` and the plugin ignores them, so drafts with new keys still render.
+The parser behind `agentflow export` and the plugin ignores unknown keys except within `delegation`, where it rejects them to catch typos.
 The converter only rejects input it cannot turn into working output:
 missing `name`, values of the wrong kind, ids Mermaid cannot use, and transitions pointing to unknown steps.
 `agentflow validate` checks both the JSON Schema and these rules; `agentflow export` only applies the rules.

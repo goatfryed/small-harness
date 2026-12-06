@@ -117,6 +117,11 @@ function parseStep(id: string, value: unknown): Step {
 function parseDelegation(value: unknown, path: string): Step["delegation"] {
   if (value == null) return undefined;
   const data = record(value, path);
+  for (const key of Object.keys(data)) {
+    if (!["agent", "model", "prompt_template"].includes(key)) {
+      throw new WorkflowError(`${path}.${key}: unknown delegation key`);
+    }
+  }
   return {
     agent: text(data.agent, `${path}.agent`),
     model: text(data.model, `${path}.model`),

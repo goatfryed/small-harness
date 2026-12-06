@@ -74,6 +74,7 @@ and keeps the overview small by leaving out instructions.
 `active` marks the step the run is in; `visits` tells the agent whether it has been in a step before.
 A workflow has no other step states: the run is in exactly one step, and it is settled when that step is final.
 Delegation may name an `agent`, `model`, and `prompt_template`.
+The parser rejects unknown delegation keys to catch typos.
 `agent: developer` marks a developer approval or decision.
 The plain-text template may contain placeholders such as `{name}`; they are not interpolated.
 Step `style` and workflow `styles` only affect exported Mermaid diagrams.

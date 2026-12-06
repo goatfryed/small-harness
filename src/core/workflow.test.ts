@@ -47,3 +47,8 @@ test("validates Mermaid style definitions and references", () => {
   expect(parseWorkflow("name: Test\nstyles:\n  constructor: fill:red\nsteps:\n  start:\n    style: constructor\n").steps[0]?.style).toBe("constructor");
   expect(parseWorkflow("name: Test\nsteps:\n  start:\n    style: state\n").steps[0]?.style).toBe("state");
 });
+
+test("rejects unknown delegation keys", () => {
+  expect(() => parseWorkflow("name: Test\nsteps:\n  start:\n    delegation:\n      prompt-template: typo\n"))
+    .toThrow("steps.start.delegation.prompt-template: unknown delegation key");
+});
