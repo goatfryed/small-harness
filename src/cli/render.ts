@@ -99,7 +99,7 @@ function mermaid(workflow: Workflow): string {
     "",
     ...edges,
     "",
-    ...[...used].filter((name) => styles[name]).map((name) => `    classDef ${name} ${styles[name]}`),
+    ...[...used].filter((name) => Object.hasOwn(styles, name)).map((name) => `    classDef ${name} ${styles[name]}`),
     "```",
   ].join("\n");
 }

@@ -66,3 +66,10 @@ steps:
   expect(markdown).toContain("classDef custom fill:#123");
   expect(markdown).not.toContain("classDef unused");
 });
+
+test("does not render inherited properties as style definitions", () => {
+  const source = "name: Styles\nsteps:\n  start:\n    style: constructor\n";
+  const markdown = renderMarkdown(parseWorkflow(source), source);
+  expect(markdown).not.toContain("classDef constructor");
+  expect(markdown).not.toContain("function Object()");
+});
