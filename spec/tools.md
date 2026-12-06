@@ -76,6 +76,7 @@ A workflow has no other step states: the run is in exactly one step, and it is s
 Delegation may name an `agent`, `model`, and `prompt_template`.
 `agent: developer` marks a developer approval or decision.
 The plain-text template may contain placeholders such as `{name}`; they are not interpolated.
+Step `style` and workflow `styles` only affect exported Mermaid diagrams.
 
 ## Gates
 

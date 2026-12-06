@@ -7,6 +7,7 @@ export interface Workflow {
   description?: string;
   /** Instructions that apply to the whole workflow; always given with the current step. */
   instructions?: string;
+  styles?: Record<string, string>;
   steps: Step[];
 }
 
@@ -22,6 +23,7 @@ export interface Step {
   /** Full instructions; shown on the first visit and on request. */
   instructions?: string;
   delegation?: { agent?: string; model?: string; prompt_template?: string };
+  style?: string;
   /**
    * Done criteria: gate for transitions that require it, by default the default transition; may be repeated for confirmation.
    * On a final step without such transitions, advisory for whoever receives the outcome.
@@ -69,6 +71,9 @@ export function parseWorkflow(source: string): Workflow {
     hash: workflowHash(source),
     description: text(data.description, "description"),
     instructions: text(data.instructions, "instructions"),
+    styles: data.styles == null ? undefined : Object.fromEntries(
+      Object.entries(record(data.styles, "styles")).map(([id, value]) => [id, required(text(value, `styles.${id}`), `styles.${id}`)]),
+    ),
     steps: Object.entries(record(data.steps ?? {}, "steps")).map(([id, value]) => parseStep(id, value)),
   };
   validate(workflow);
@@ -86,6 +91,7 @@ function parseStep(id: string, value: unknown): Step {
     summary: text(data.summary, `${path}.summary`),
     instructions: text(data.instructions, `${path}.instructions`),
     delegation: parseDelegation(data.delegation, `${path}.delegation`),
+    style: text(data.style, `${path}.style`),
     verify: text(data.verify, `${path}.verify`),
     transitions: Object.entries(record(data.transitions ?? {}, `${path}.transitions`)).map(([key, value]) =>
       parseTransition(key, value, `${path}.transitions.${key}`),
@@ -127,6 +133,9 @@ function parseTransition(id: string, value: unknown, path: string): Transition {
 function validate(workflow: Workflow): void {
   const stepIds = new Set(workflow.steps.map((step) => step.id));
 
+  for (const id of [...Object.keys(workflow.styles ?? {}), ...workflow.steps.flatMap((step) => step.style ? [step.style] : [])]) {
+    if (!ID.test(id)) throw new WorkflowError(`invalid style "${id}": use letters, digits, "_" or "-"`);
+  }
   for (const id of stepIds) {
     if (!ID.test(id)) throw new WorkflowError(`invalid id "${id}": use letters, digits, "_" or "-"`);
   }

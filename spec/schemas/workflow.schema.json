@@ -18,6 +18,12 @@
       "type": "string",
       "description": "Instructions that apply to the whole workflow, such as an output style or a rule for every step. Always given together with the current step."
     },
+    "styles": {
+      "type": "object",
+      "description": "Mermaid class definitions to add or override, keyed by class name.",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "type": "string" }
+    },
     "steps": {
       "type": "object",
       "description": "Steps keyed by id.",
@@ -64,6 +70,10 @@
             "model": { "type": "string" },
             "prompt_template": { "type": "string", "description": "Plain text; placeholders such as {name} are not interpolated." }
           }
+        },
+        "style": {
+          "$ref": "#/$defs/id",
+          "description": "Mermaid class name overriding the default step style."
         },
         "verify": {
           "type": "string",

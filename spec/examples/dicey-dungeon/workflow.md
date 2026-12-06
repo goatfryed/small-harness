@@ -41,11 +41,11 @@ config:
     layout: elk
 ---
 flowchart TB
-    entry0(["enter the dungeon"]):::entry
-    step0("6 room"):::step
-    step1("4 room"):::step
-    step2("3 room"):::step
-    step3("Exit"):::final
+    entry0(["enter the dungeon"]):::state
+    step0("6 room"):::current_agent
+    step1("4 room"):::current_agent
+    step2("3 room"):::current_agent
+    step3(("Exit")):::state
 
     entry0 --> step0
     step0 -->|"prime"| step2
@@ -59,9 +59,8 @@ flowchart TB
     step2 -->|"two"| step1
     step2 -->|"three"| step3
 
-    classDef entry fill:#1E2D3C,stroke:#6495C4
-    classDef step fill:#30243B,stroke:#A78BCA,stroke-width:2px
-    classDef final fill:#1B3029,stroke:#2D936C,stroke-width:4px
+    classDef state fill:#1A1A1A,stroke:#777D89
+    classDef current_agent fill:#30243B,stroke:#A78BCA,stroke-width:2px
 ```
 
 ## Steps

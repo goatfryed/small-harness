@@ -57,14 +57,28 @@ function howToFollow(workflow: Workflow): string {
   return lines.join("\n");
 }
 
+const STYLES: Record<string, string> = {
+  current_agent: "fill:#30243B,stroke:#A78BCA,stroke-width:2px",
+  subagent_process: "fill:#1E2D3C,stroke:#6495C4,stroke-width:4px,stroke-dasharray:7 4",
+  subagent_utility: "fill:#1B3029,stroke:#2D936C",
+  approval_gate: "fill:#352719,stroke:#FF850A,stroke-width:2px",
+  developer_approval_gate: "fill:#301B22,stroke:#B83A48",
+  handoff_agent_flow: "fill:#301B22,stroke:#B83A48,stroke-width:4px,stroke-dasharray:7 4",
+  state: "fill:#1A1A1A,stroke:#777D89",
+};
+
 function mermaid(workflow: Workflow): string {
   // Node ids by position: collision-free, and never a Mermaid keyword such as `end`.
   const index = new Map(workflow.steps.map((step, position) => [step.id, position]));
   const node = (id: string) => `step${index.get(id)}`;
   const entries = workflow.steps.filter((step) => step.entry);
+  const stepStyle = (step: Step) => step.style ?? (step.final ? "state" : step.delegation?.agent === "developer"
+    ? "developer_approval_gate" : step.delegation ? "subagent_process" : "current_agent");
+  const used = new Set([...entries.map(() => "state"), ...workflow.steps.map(stepStyle)]);
+  const styles = { ...STYLES, ...workflow.styles };
   const nodes = [
-    ...entries.map((step) => `    entry${index.get(step.id)}(["${label(step.entry?.label ?? "start")}"]):::entry`),
-    ...workflow.steps.map((step) => `    ${node(step.id)}("${label(step.label)}"):::${step.final ? "final" : "step"}`),
+    ...entries.map((step) => `    entry${index.get(step.id)}(["${label(step.entry?.label ?? "start")}"]):::state`),
+    ...workflow.steps.map((step) => `    ${node(step.id)}${step.final ? `(("${label(step.label)}"))` : `("${label(step.label)}")`}:::${stepStyle(step)}`),
   ];
   const edges = [
     ...entries.map((step) => `    entry${index.get(step.id)} --> ${node(step.id)}`),
@@ -85,9 +99,7 @@ function mermaid(workflow: Workflow): string {
     "",
     ...edges,
     "",
-    "    classDef entry fill:#1E2D3C,stroke:#6495C4",
-    "    classDef step fill:#30243B,stroke:#A78BCA,stroke-width:2px",
-    "    classDef final fill:#1B3029,stroke:#2D936C,stroke-width:4px",
+    ...[...used].filter((name) => styles[name]).map((name) => `    classDef ${name} ${styles[name]}`),
     "```",
   ].join("\n");
 }

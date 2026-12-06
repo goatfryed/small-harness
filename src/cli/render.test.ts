@@ -37,3 +37,32 @@ test("renders delegation without interpolating the template", () => {
   expect(markdown).toContain("#### Delegate\n\nAgent: `developer`.\n\nModel: `example/model`.");
   expect(markdown).toContain("```\nReview {artifact}.\n```");
 });
+
+test("uses delegation styles and custom class definitions only when used", () => {
+  const source = `name: Styles
+styles:
+  current_agent: "fill:#fff"
+  custom: "fill:#123"
+  unused: "fill:#456"
+steps:
+  start:
+    entry: true
+  delegated:
+    delegation:
+      agent: worker
+  approval:
+    delegation:
+      agent: developer
+  custom:
+    style: custom
+  end:
+    final: true
+`;
+  const markdown = renderMarkdown(parseWorkflow(source), source);
+  expect(markdown).toContain('step1("delegated"):::subagent_process');
+  expect(markdown).toContain('step2("approval"):::developer_approval_gate');
+  expect(markdown).toContain('step4(("end")):::state');
+  expect(markdown).toContain("classDef current_agent fill:#fff");
+  expect(markdown).toContain("classDef custom fill:#123");
+  expect(markdown).not.toContain("classDef unused");
+});
