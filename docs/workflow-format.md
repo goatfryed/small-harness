@@ -67,7 +67,7 @@ missing `name`, values of the wrong kind, ids Mermaid cannot use, and transition
 | --- | --- | --- |
 | `summary` | Always. | Always. |
 | `instructions` | On the first visit, and on request. | Always. |
-| `verify` | Always, and repeated before leaving the step. | Always. |
+| `verify` | Always. Calling a gated transition without `verified: true` is rejected with the gate text. | Always. |
 
 ## Generated workflow.md
 
