@@ -1,11 +1,12 @@
 import { join, relative, resolve, sep } from "node:path";
 import { realpath } from "node:fs/promises";
 import { Plugin } from "@opencode/plugin";
-import { duplicateCollaborators, Engine, FlowError, NoRunError, parseWorkflow, WorkflowError } from "../core/index.ts";
+import { duplicateCollaborators, Engine, FlowError, parseWorkflow, WorkflowError } from "../core/index.ts";
 import { resolveAgents } from "./collaboration.ts";
 import startSpec from "../../spec/schemas/tools/workflow_start.json";
 import currentSpec from "../../spec/schemas/tools/workflow_current.json";
 import stepsSpec from "../../spec/schemas/tools/workflow_steps.json";
+import printSpec from "../../spec/schemas/tools/print.json";
 import transitionSpec from "../../spec/schemas/tools/workflow_transition.json";
 import escalateSpec from "../../spec/schemas/tools/escalate.json";
 import historySpec from "../../spec/schemas/tools/history.json";
@@ -71,14 +72,7 @@ export default Plugin.define({
         name: "flow-print",
         description: "Show this session's workflow diagram.",
         execute: async ({ sessionID }) => {
-          let text: string;
-          try {
-            text = `\`\`\`mermaid\n${await engine.print(sessionID)}\n\`\`\``;
-          } catch (error) {
-            if (!(error instanceof NoRunError)) throw error;
-            text = "No workflow run in this session.";
-          }
-          await ctx.session.synthetic({ sessionID, text, resume: false });
+          await ctx.session.prompt({ sessionID, text: "Show the workflow visualization: call agentflow_print and reply with its output in a mermaid code block." });
         },
       });
     });
@@ -111,6 +105,19 @@ export default Plugin.define({
         execute: async (raw, context) => {
           const input = raw as { from?: string; lookahead?: number };
           return result(() => engine.steps(context.sessionID, input));
+        },
+      });
+
+      editor.add({
+        ...spec(printSpec),
+        options,
+        execute: async (_raw, context) => {
+          try {
+            return { content: await engine.print(context.sessionID) };
+          } catch (error) {
+            if (error instanceof FlowError) throw new Error(prefixed(error.message));
+            throw error;
+          }
         },
       });
 
@@ -206,7 +213,7 @@ function spec(tool: { name: string; description: string; inputSchema: object }) 
 /** Qualifies explicit tool references without changing ordinary words like "escalate" or "history". */
 function prefixed(text: string): string {
   return text.replace(
-    /`(workflow_start|workflow_current|workflow_steps|workflow_transition|escalate|history)`/g,
+    /`(workflow_start|workflow_current|workflow_steps|workflow_transition|escalate|history|print)`/g,
     `\`${NAMESPACE}_$1\``,
   );
 }

@@ -17,9 +17,11 @@ test("isolates reminder errors from the session context", async () => {
   }
 });
 
-test("flow-print posts a diagram or no-run message without resuming", async () => {
+test("flow-print prompts the agent and the print tool returns the diagram", async () => {
   let command: { name: string; execute: (input: { sessionID: string }) => Promise<void> } | undefined;
-  const messages: { sessionID: string; text: string; resume: boolean }[] = [];
+  type Tool = { name: string; execute: (input: unknown, context: { sessionID: string }) => Promise<{ content: string }> };
+  const tools: Tool[] = [];
+  const messages: { sessionID: string; text: string }[] = [];
   let run: unknown;
   const context = {
     location: { directory: import.meta.dir },
@@ -28,26 +30,30 @@ test("flow-print posts a diagram or no-run message without resuming", async () =
     agent: { list: async () => ({ data: [] }) },
     session: {
       hook: async () => {},
-      synthetic: async (message: typeof messages[number]) => { messages.push(message); },
+      prompt: async (message: typeof messages[number]) => { messages.push(message); },
     },
     command: { transform: async (register: (editor: { add: (value: typeof command) => void }) => void) => {
       register({ add: (value) => { command = value; } });
     } },
-    tool: { transform: async () => {} },
+    tool: { transform: async (register: (editor: { namespace: () => void; add: (value: Tool) => void }) => void) => {
+      register({ namespace: () => {}, add: (value) => { tools.push(value); } });
+    } },
   };
   await plugin.setup(context as unknown as Parameters<typeof plugin.setup>[0]);
   expect(command?.name).toBe("flow-print");
   await command!.execute({ sessionID: "s" });
-  expect(messages[0]).toEqual({ sessionID: "s", text: "No workflow run in this session.", resume: false });
+  expect(messages[0]).toEqual({ sessionID: "s", text: "Show the workflow visualization: call agentflow_print and reply with its output in a mermaid code block." });
+  const print = tools.find((tool) => tool.name === "print")!;
+  expect(print).toBeDefined();
+  await expect(print.execute({}, { sessionID: "s" })).rejects.toThrow("No workflow is running");
   run = { workflow: "greeting", current: "ask-name", settled: false, visits: { "ask-name": 1 }, history: [] };
-  await command!.execute({ sessionID: "s" });
-  expect(messages[1]?.text).toStartWith("```mermaid\n");
-  expect(messages[1]?.text).toContain("class step0 current");
-  expect(messages[1]?.text).toEndWith("\n```");
-  expect(messages[1]?.resume).toBe(false);
+  const diagram = await print.execute({}, { sessionID: "s" });
+  expect(diagram.content).toContain("flowchart TB");
+  expect(diagram.content).toContain("class step0 current");
+  expect(diagram.content).not.toContain("```");
   run = { workflow: "greeting", current: "missing", settled: false, visits: {}, history: [] };
-  await expect(command!.execute({ sessionID: "s" })).rejects.toThrow("no step");
-  expect(messages).toHaveLength(2);
+  await expect(print.execute({}, { sessionID: "s" })).rejects.toThrow("no step");
+  expect(messages).toHaveLength(1);
 });
 
 test("unregistered workflows cannot escape through symlinks", async () => {

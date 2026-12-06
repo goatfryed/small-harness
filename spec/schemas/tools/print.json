@@ -1,0 +1,12 @@
+{
+  "name": "print",
+  "description": "Show this session's workflow run as a Mermaid diagram, with the current step and recent step numbers. Use only when the user asks for a workflow visualization; reply with the diagram in a mermaid code block.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "string"
+  }
+}

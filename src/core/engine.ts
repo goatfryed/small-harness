@@ -75,7 +75,6 @@ export interface TransitionInfo {
 
 /** A call the agent can correct; its message says how. */
 export class FlowError extends Error {}
-export class NoRunError extends FlowError {}
 
 export interface EngineOptions {
   /** A workflow tool's name as the agent sees it, such as `agentflow_workflow_current`. Defaults to the short name. */
@@ -310,7 +309,7 @@ export class Engine {
 
   private async active(session: string): Promise<Run> {
     const run = await this.run(session);
-    if (!run) throw new NoRunError("No workflow is running in this session; start one with `workflow_start`.");
+    if (!run) throw new FlowError("No workflow is running in this session; start one with `workflow_start`.");
     return run;
   }
 }

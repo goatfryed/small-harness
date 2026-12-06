@@ -8,7 +8,7 @@ which wraps a StepInfo with the workflow's id, name, description, and global ins
 This document describes the behavior the schemas cannot express.
 
 Execution flows, where several nodes are active and move on automatically once accepted, are a separate flow type with their own spec, not covered here.
-`escalate` and `history` are meant to be shared by both types.
+`escalate`, `history`, and `print` are meant to be shared by both types.
 
 ## Tools
 
@@ -20,6 +20,7 @@ Execution flows, where several nodes are active and move on automatically once a
 | [`workflow_transition`](schemas/tools/workflow_transition.json) `({ transition, verified?, evidenceAbstract? })` → StepInfo | Leave the current step through a transition and get the step you enter. |
 | [`escalate`](schemas/tools/escalate.json) `({ escalationAbstract })` → `{ step, next }` | Escalate when the current step cannot be continued as instructed. |
 | [`history`](schemas/tools/history.json) `({ step? })` | The path taken so far, including escalations. |
+| [`print`](schemas/tools/print.json) `()` → string | Mermaid diagram with the current step and the last ten numbered step entries. |
 
 The OpenCode plugin registers these tools under the `agentflow` namespace,
 so their effective names are prefixed: `agentflow_workflow_start`, `agentflow_escalate`, `agentflow_history`, and so on.
