@@ -205,15 +205,17 @@ export class Engine {
     });
   }
 
-  escalate(session: string, escalationAbstract: string): Promise<StepInfo | StepContext | { id: string }> {
+  escalate(session: string, escalationAbstract: string): Promise<{ step: StepInfo | { id: string }; notice?: string }> {
     return this.serial(session, async () => {
       const run = await this.active(session);
       const { workflow, notice, missing } = await this.reload(session, run, true);
-      if (notice) return this.context(run, workflow, notice);
       run.history.push({ type: "escalation", step: run.current, escalationAbstract });
       run.escalated = true;
       await this.store.set(key(session), run);
-      return missing ? { id: run.current } : info(find(workflow, run.current), run, false, this.rereadHint);
+      return {
+        step: missing ? { id: run.current } : info(find(workflow, run.current), run, false, this.rereadHint),
+        ...(notice && { notice: `Workflow changed. The run continues in step "${run.current}" of the new version; read its instructions again when continuing.` }),
+      };
     });
   }
 

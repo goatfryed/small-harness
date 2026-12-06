@@ -109,10 +109,9 @@ export default Plugin.define({
         execute: async (raw, context) => {
           const input = raw as { escalationAbstract: string };
           return result(async () => {
-            const step = await engine.escalate(context.sessionID, input.escalationAbstract);
-            if ("workflow" in step) return step;
+            const escalation = await engine.escalate(context.sessionID, input.escalationAbstract);
             return {
-              step,
+              ...escalation,
               next: "End your turn now. Reply with your escalation: what keeps you from continuing, what you tried, and what you need.",
             };
           });

@@ -133,7 +133,7 @@ test("migrates before acting, and permits escalation when the current step is re
   ]);
   version = parseWorkflow("name: Removed\nsteps:\n  done:\n    entry: true\n");
   await expect(flow.current("s")).rejects.toThrow("escalate");
-  expect(await flow.escalate("s", "Step removed.")).toEqual({ id: "draft" });
+  expect(await flow.escalate("s", "Step removed.")).toEqual({ step: { id: "draft" } });
   expect((await flow.history("s", "draft")).entries).toHaveLength(2);
   expect(await flow.start("s", "review-loop")).toMatchObject({ step: { id: "done" } });
 });
@@ -160,10 +160,26 @@ test("records escalations in the history", async () => {
   await flow.start("s1", "review-loop");
 
   const step = await flow.escalate("s1", "The request is ambiguous.");
-  expect(step).toMatchObject({ id: "draft", active: true });
+  expect(step).toMatchObject({ step: { id: "draft", active: true } });
   expect((await flow.history("s1")).entries).toEqual([
     { type: "escalation", step: "draft", escalationAbstract: "The request is ambiguous." },
   ]);
+});
+
+test("records an escalation even when it detects a workflow change", async () => {
+  let version = workflow;
+  const data = new Map<string, string>();
+  const flow = new Engine({
+    get: async (key) => data.has(key) ? JSON.parse(data.get(key)!) : undefined,
+    set: async (key, value) => void data.set(key, JSON.stringify(value)),
+  }, async () => version);
+  await flow.start("s", "test");
+  version = parseWorkflow("name: Changed\nsteps:\n  draft:\n    entry: true\n    instructions: Updated.\n");
+  expect(await flow.escalate("s", "Blocked.")).toMatchObject({
+    step: { id: "draft" }, notice: expect.stringContaining("Workflow changed"),
+  });
+  expect((await flow.history("s")).entries.map((entry) => entry.type)).toEqual(["migration", "escalation"]);
+  expect(await flow.start("s", "test")).toMatchObject({ step: { id: "draft" } });
 });
 
 test("reminds active sessions how to restore instructions", async () => {

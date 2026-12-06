@@ -52,6 +52,7 @@ Runs stored with the older raw-source hash migrate once when next loaded.
 When the source changes, a run whose current step still exists migrates to the new version, preserving visits and recording the old and new hashes in history.
 The detecting call returns the current step with full instructions and a notice to reread them and retry, without performing its requested operation.
 `history` instead migrates and returns normally.
+`escalate` migrates and records the escalation, returning its normal response with a notice to reread instructions when continuing.
 Older runs without a hash adopt the current hash silently.
 If the current step no longer exists, calls instruct the agent to escalate.
 `history` remains available, and `escalate` records the escalation without migrating, returning the removed step's id.
