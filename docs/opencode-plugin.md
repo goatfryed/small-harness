@@ -37,7 +37,7 @@ Paths are relative to the project directory, and mapped ids take precedence.
 
 ## Behavior
 
-- `/flow-print` asks the agent to show the session's workflow diagram and recent step numbers.
+- `/flow-print` sends its arguments to the agent and requests the workflow diagram at the end of the response.
 - Runs are stored per session in the plugin's storage; a subagent has its own run.
 - While a run is active, each model request carries a short reminder of the workflow and step,
   so the agent can reread the instructions after compaction.

@@ -18,7 +18,7 @@ test("isolates reminder errors from the session context", async () => {
 });
 
 test("flow-print prompts the agent and the print tool returns the diagram", async () => {
-  let command: { name: string; execute: (input: { sessionID: string }) => Promise<void> } | undefined;
+  let command: { name: string; execute: (input: { sessionID: string; prompt: { text: string } }) => Promise<void> } | undefined;
   type Tool = { name: string; execute: (input: unknown, context: { sessionID: string }) => Promise<{ content: string }> };
   const tools: Tool[] = [];
   const messages: { sessionID: string; text: string }[] = [];
@@ -41,8 +41,11 @@ test("flow-print prompts the agent and the print tool returns the diagram", asyn
   };
   await plugin.setup(context as unknown as Parameters<typeof plugin.setup>[0]);
   expect(command?.name).toBe("flow-print");
-  await command!.execute({ sessionID: "s" });
-  expect(messages[0]).toEqual({ sessionID: "s", text: "Show the workflow visualization: call agentflow_print and reply with its output in a mermaid code block." });
+  const instruction = "End your response with the current workflow visualization: call agentflow_print and include its output in a mermaid code block.";
+  await command!.execute({ sessionID: "s", prompt: { text: "" } });
+  expect(messages[0]).toEqual({ sessionID: "s", text: instruction });
+  await command!.execute({ sessionID: "s", prompt: { text: "  Summarize progress.\nKeep it short.  " } });
+  expect(messages[1]).toEqual({ sessionID: "s", text: `  Summarize progress.\nKeep it short.  \n\n${instruction}` });
   const print = tools.find((tool) => tool.name === "print")!;
   expect(print).toBeDefined();
   await expect(print.execute({}, { sessionID: "s" })).rejects.toThrow("No workflow is running");
@@ -53,7 +56,7 @@ test("flow-print prompts the agent and the print tool returns the diagram", asyn
   expect(diagram.content).not.toContain("```");
   run = { workflow: "greeting", current: "missing", settled: false, visits: {}, history: [] };
   await expect(print.execute({}, { sessionID: "s" })).rejects.toThrow("no step");
-  expect(messages).toHaveLength(1);
+  expect(messages).toHaveLength(2);
 });
 
 test("unregistered workflows cannot escape through symlinks", async () => {

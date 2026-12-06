@@ -71,8 +71,9 @@ export default Plugin.define({
       editor.add({
         name: "flow-print",
         description: "Show this session's workflow diagram.",
-        execute: async ({ sessionID }) => {
-          await ctx.session.prompt({ sessionID, text: "Show the workflow visualization: call agentflow_print and reply with its output in a mermaid code block." });
+        execute: async ({ sessionID, prompt }) => {
+          const instruction = "End your response with the current workflow visualization: call agentflow_print and include its output in a mermaid code block.";
+          await ctx.session.prompt({ sessionID, text: prompt.text ? `${prompt.text}\n\n${instruction}` : instruction });
         },
       });
     });
