@@ -46,7 +46,9 @@ Registered workflow paths are trusted.
 
 ## Workflow changes
 
-Runs store the hash of the workflow source.
+Runs store a hash of the canonical parsed workflow, excluding its hash.
+Comments and YAML formatting changes do not migrate runs; exported Markdown uses a separate hash of the raw source.
+Runs stored with the older raw-source hash migrate once when next loaded.
 When the source changes, a run whose current step still exists migrates to the new version, preserving visits and recording the old and new hashes in history.
 The detecting call returns the current step with full instructions and a notice to reread them and retry, without performing its requested operation.
 `history` instead migrates and returns normally.

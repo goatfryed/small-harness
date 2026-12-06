@@ -12,7 +12,7 @@ export const STYLES: Record<string, string> = {
 
 export interface Workflow {
   name: string;
-  /** Short hash of the YAML source; tells a run whether its workflow changed. */
+  /** Short hash of the canonical parsed workflow; tells a run whether its workflow changed. */
   hash?: string;
   description?: string;
   /** Instructions that apply to the whole workflow; always given with the current step. */
@@ -60,7 +60,7 @@ export function ordered(transitions: Transition[]): Transition[] {
   return [...transitions.filter((t) => t.when), ...transitions.filter((t) => !t.when)];
 }
 
-/** Short hash of a workflow's YAML source: the `generator-hash` of exports, and the version a run is bound to. */
+/** Short hash of source text, used by exports to detect stale Markdown. */
 export function workflowHash(source: string): string {
   return createHash("sha256").update(source).digest("hex").slice(0, 12);
 }
@@ -78,7 +78,6 @@ export function parseWorkflow(source: string): Workflow {
 
   const workflow: Workflow = {
     name: required(text(data.name, "name"), "name"),
-    hash: workflowHash(source),
     description: text(data.description, "description"),
     instructions: text(data.instructions, "instructions"),
     styles: data.styles == null ? undefined : Object.fromEntries(
@@ -92,6 +91,11 @@ export function parseWorkflow(source: string): Workflow {
     steps: Object.entries(record(data.steps ?? {}, "steps")).map(([id, value]) => parseStep(id, value)),
   };
   validate(workflow);
+  workflow.hash = workflowHash(JSON.stringify(workflow, (_key, value: unknown) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+      : value,
+  ));
   return workflow;
 }
 

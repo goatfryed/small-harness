@@ -138,6 +138,23 @@ test("migrates before acting, and permits escalation when the current step is re
   expect(await flow.start("s", "review-loop")).toMatchObject({ step: { id: "done" } });
 });
 
+test("ignores comments and formatting but migrates on instruction changes", async () => {
+  const source = "name: Test\nsteps:\n  draft:\n    entry: true\n    instructions: Original.\n";
+  let version = parseWorkflow(source);
+  const data = new Map<string, string>();
+  const flow = new Engine({
+    get: async (key) => data.has(key) ? JSON.parse(data.get(key)!) : undefined,
+    set: async (key, value) => void data.set(key, JSON.stringify(value)),
+  }, async () => version);
+  await flow.start("s", "test");
+  version = parseWorkflow(`# comment\n${source}\n`);
+  expect((await flow.current("s")).notice).toBeUndefined();
+  expect((await flow.history("s")).entries).toEqual([]);
+  version = parseWorkflow(source.replace("Original.", "Changed."));
+  expect((await flow.current("s")).notice).toContain("Workflow changed");
+  expect((await flow.history("s")).entries[0]?.type).toBe("migration");
+});
+
 test("records escalations in the history", async () => {
   const flow = engine();
   await flow.start("s1", "review-loop");
