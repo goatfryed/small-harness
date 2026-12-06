@@ -72,6 +72,9 @@ a short note to call `workflow_current` if the instructions are no longer in the
 The OpenCode plugin also adds a system reminder naming the workflow and step for active, unsettled runs,
 so the agent can reread instructions after compaction.
 Reminder errors are logged and do not block the session request.
+The reminder notes an escalation waiting for an answer.
+If the current step is missing, it directs an un-escalated run to `escalate` instead of `workflow_current`.
+If loading the workflow fails, it falls back to the generic reminder.
 `workflow_steps` is for looking ahead, such as "where can I get from here, and from there?",
 and keeps the overview small by leaving out instructions.
 `lookahead` follows transitions forward; how the run got somewhere is in `history`.

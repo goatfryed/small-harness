@@ -87,6 +87,7 @@ export class Engine {
   /** Given in place of omitted instructions of the active step. */
   private readonly rereadHint: string;
   private readonly currentTool: string;
+  private readonly escalateTool: string;
 
   constructor(
     private readonly store: Store,
@@ -95,14 +96,25 @@ export class Engine {
   ) {
     const tool = options.tool ?? ((name: string) => name);
     this.currentTool = tool("workflow_current");
+    this.escalateTool = tool("escalate");
     this.rereadHint = `Instructions omitted on a revisit. If they are no longer in your context, call \`${tool("workflow_current")}\` to reread them in full.`;
   }
 
-  /** Reminder independent of the workflow file, including after compaction. */
+  /** Reminder survives compaction and falls back when the workflow cannot be loaded. */
   async reminder(session: string): Promise<string | undefined> {
     const run = await this.run(session);
     if (!run || run.settled) return undefined;
-    return `Workflow "${run.workflow}" is active in step "${run.current}". If the step's instructions are not in your context, call \`${this.currentTool}\`.`;
+    const status = `Workflow "${run.workflow}" is active in step "${run.current}".`;
+    const waiting = run.escalated ? " The run is escalated and waiting for an answer." : "";
+    try {
+      const workflow = await this.load(run.workflow);
+      if (!workflow.steps.some((step) => step.id === run.current)) {
+        return `${status}${waiting} The current step no longer exists in the workflow; ${run.escalated ? "the escalation has been recorded." : `call \`${this.escalateTool}\`.`}`;
+      }
+    } catch {
+      // The generic reminder is still useful if the workflow cannot be loaded.
+    }
+    return `${status}${waiting} If the step's instructions are not in your context, call \`${this.currentTool}\`.`;
   }
 
   start(session: string, workflowId: string, stepId?: string): Promise<StepContext> {

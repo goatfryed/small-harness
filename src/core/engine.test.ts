@@ -189,10 +189,31 @@ test("reminds active sessions how to restore instructions", async () => {
   expect(await flow.reminder("s1")).toContain('Workflow "review-loop" is active in step "draft"');
   expect(await flow.reminder("s1")).toContain("`workflow_current`");
   await flow.escalate("s1", "Blocked.");
-  expect(await flow.reminder("s1")).toContain('step "draft"');
+  expect(await flow.reminder("s1")).toContain("waiting for an answer");
   await flow.transition("s1", { transition: "review", verified: true });
   await flow.transition("s1", { transition: "default" });
   expect(await flow.reminder("s1")).toBeUndefined();
+});
+
+test("reminds the agent to escalate a removed step and falls back on load failure", async () => {
+  let version = workflow;
+  let fail = false;
+  const data = new Map<string, string>();
+  const flow = new Engine({
+    get: async (key) => data.has(key) ? JSON.parse(data.get(key)!) : undefined,
+    set: async (key, value) => void data.set(key, JSON.stringify(value)),
+  }, async () => {
+    if (fail) throw new Error("unavailable");
+    return version;
+  }, { tool: (name) => `agentflow_${name}` });
+  await flow.start("s", "test");
+  version = parseWorkflow("name: Changed\nsteps:\n  done:\n    entry: true\n");
+  expect(await flow.reminder("s")).toContain("`agentflow_escalate`");
+  await flow.escalate("s", "Step removed.");
+  expect(await flow.reminder("s")).toContain("waiting for an answer");
+  expect(await flow.reminder("s")).not.toContain("`agentflow_escalate`");
+  fail = true;
+  expect(await flow.reminder("s")).toContain("`agentflow_workflow_current`");
 });
 
 test("starts anew only when the run is settled or escalated", async () => {

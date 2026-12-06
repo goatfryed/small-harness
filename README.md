@@ -106,6 +106,7 @@ registered under the `agentflow` namespace, with the run logic in the [engine](s
   Unregistered files must resolve inside that root even through symlinks; registered paths are trusted.
 - Runs are stored per session in the plugin's `ctx.storage`.
 - The session context includes a reminder to reread an active step's instructions if compaction removes them.
+  It identifies escalations waiting for an answer and directs the agent to escalate if its current step was removed.
 - Workflow changes migrate a run when its current step still exists; the agent must reread the instructions and retry.
   Escalation is still recorded immediately if it detects the change.
   Comments and YAML formatting alone do not trigger migration; exports still track raw source changes.
