@@ -14,6 +14,8 @@ export interface Run {
   current: string;
   /** Whether the current step is final; stored so replacing a run does not depend on its workflow file. */
   settled: boolean;
+  /** Set by an escalation, cleared by the next transition; an escalated run can be replaced. */
+  escalated?: boolean;
   visits: Record<string, number>;
   history: HistoryEntry[];
 }
@@ -91,9 +93,9 @@ export class Engine {
   start(session: string, workflowId: string, stepId?: string): Promise<StepContext> {
     return this.serial(session, async () => {
       const existing = await this.run(session);
-      if (existing && !existing.settled) {
+      if (existing && !existing.settled && !existing.escalated) {
         throw new FlowError(
-          `Workflow "${existing.workflow}" is still active at step "${existing.current}"; continue it before starting another.`,
+          `Workflow "${existing.workflow}" is still active at step "${existing.current}"; continue it, or escalate it, before starting another.`,
         );
       }
       const workflow = await this.load(workflowId);
@@ -173,6 +175,7 @@ export class Engine {
       });
       run.current = target.id;
       run.settled = target.final;
+      delete run.escalated;
       run.visits[target.id] = visits(run, target.id) + 1;
       await this.store.set(key(session), run);
       return info(target, run, visits(run, target.id) === 1, this.rereadHint);
@@ -184,6 +187,7 @@ export class Engine {
       const run = await this.active(session);
       const workflow = await this.load(run.workflow);
       run.history.push({ type: "escalation", step: run.current, escalationAbstract });
+      run.escalated = true;
       await this.store.set(key(session), run);
       return info(find(workflow, run.current), run, false, this.rereadHint);
     });

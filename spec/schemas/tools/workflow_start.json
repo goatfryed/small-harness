@@ -1,6 +1,6 @@
 {
   "name": "workflow_start",
-  "description": "Start a workflow in this session and get the workflow's global instructions and its first step in detail. Call it when your instructions tell you to follow a workflow. Fails while another workflow in this session is still active; a settled workflow is replaced.",
+  "description": "Start a workflow in this session and get the workflow's global instructions and its first step in detail. Call it when your instructions tell you to follow a workflow. Fails while another workflow in this session is still active; a settled or escalated workflow is replaced.",
   "inputSchema": {
     "type": "object",
     "required": [

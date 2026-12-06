@@ -109,6 +109,22 @@ test("records escalations in the history", async () => {
   ]);
 });
 
+test("starts anew only when the run is settled or escalated", async () => {
+  const flow = engine();
+  await flow.start("s1", "review-loop");
+  await expect(flow.start("s1", "review-loop")).rejects.toThrow('still active at step "draft"');
+
+  await flow.escalate("s1", "Blocked.");
+  expect(await flow.start("s1", "review-loop")).toMatchObject({ step: { id: "draft", visits: 1 } });
+
+  await flow.escalate("s1", "Blocked again.");
+  await flow.transition("s1", { transition: "review", verified: true });
+  await expect(flow.start("s1", "review-loop")).rejects.toThrow('still active at step "review"');
+
+  await flow.transition("s1", { transition: "default" });
+  expect(await flow.start("s1", "review-loop")).toMatchObject({ step: { id: "draft" } });
+});
+
 test("keeps every change when calls on a session arrive at once", async () => {
   const flow = engine();
   await flow.start("s1", "review-loop");

@@ -34,8 +34,9 @@ This document and the tool files use the short names.
 - A run is **active** until it enters a final step, which **settles** it with the step id as the outcome.
   If the final step has transitions, the agent may still take them, and the run is active again.
 - Settling is not the end of the work: the agent still carries out the final step's instructions and delivers the outcome.
-- `workflow_start` fails while a run is active, and replaces a settled run.
-  Whether a run is settled is stored with it, so replacing it does not depend on its workflow file.
+- A run is **escalated** from an `escalate` call until its next transition.
+- `workflow_start` fails while a run is active and not escalated, and replaces a settled or escalated run.
+  Whether a run is settled or escalated is stored with it, so replacing it does not depend on its workflow file.
 - Calls that change a run are processed one at a time per session.
 
 ## What the agent gets when
@@ -83,7 +84,9 @@ A workflow has no other step states: the run is in exactly one step, and it is s
 Typical reasons: no transition applies, no evidence can be found for any gate,
 or the instructions are unclear, contradictory, or impossible.
 
-- The tool records an `escalationAbstract`, one or two sentences for tracking, and the run stays in the step.
+- The tool records an `escalationAbstract`, one or two sentences for tracking, and the run stays in the step, escalated.
+- Once answered, the agent either continues the run, which clears the escalation with its next transition,
+  or starts a workflow anew with `workflow_start`, which replaces the escalated run.
 - The response tells the agent to end its turn and reply with the full escalation.
   The reply reaches whoever the agent works for: the calling agent for a subagent session, otherwise the user.
 - The agent waits for an answer before continuing.
@@ -94,7 +97,7 @@ Errors are returned as tool errors with a message the agent can act on:
 
 | Situation | Message tells the agent |
 | --- | --- |
-| `workflow_start` while a run is active | Which workflow is active, and its current step. |
+| `workflow_start` while a run is active and not escalated | Which workflow is active, its current step, and to continue or escalate it first. |
 | Unknown workflow or step id, including `history` with an unknown step | The known ids. |
 | Invalid workflow id | Ids are segments of letters, digits, `_` and `-`, separated by `/`, such as `objective/plan`. |
 | `workflow_start` on a workflow without entry steps | That it cannot be started. |
