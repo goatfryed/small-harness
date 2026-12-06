@@ -1,4 +1,5 @@
 import { join, relative, resolve, sep } from "node:path";
+import { realpath } from "node:fs/promises";
 import { Plugin } from "@opencode/plugin";
 import { Engine, FlowError, parseWorkflow, WorkflowError } from "../core/index.ts";
 import startSpec from "../../spec/schemas/tools/workflow_start.json";
@@ -41,6 +42,11 @@ export default Plugin.define({
               ? `Workflow "${id}" is registered at ${path}, but the file does not exist.`
               : `No workflow "${id}". Known workflows: ${ids.join(", ") || "none"}.`,
           );
+        }
+        if (!registered.has(id)) {
+          if (!(await contained(root, path))) {
+            throw new FlowError(`Workflow "${id}" resolves outside the workflow root.`);
+          }
         }
         try {
           return parseWorkflow(await file.text());
@@ -124,6 +130,13 @@ export default Plugin.define({
     });
   },
 });
+
+/** Resolve symlinks before deciding whether an unregistered workflow is inside its root. */
+export async function contained(root: string, path: string): Promise<boolean> {
+  const [realRoot, realFile] = await Promise.all([realpath(root), realpath(path)]);
+  const within = relative(realRoot, realFile);
+  return within !== ".." && !within.startsWith(`..${sep}`) && resolve(realRoot, within) === realFile;
+}
 
 /** Reads the `workflows` option: id → path, resolved against `directory`. Invalid entries are logged and skipped. */
 function registeredWorkflows(option: unknown, directory: string): Map<string, string> {

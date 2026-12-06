@@ -93,6 +93,7 @@ The [OpenCode plugin](src/opencode/plugin.ts) is a prototype that implements the
 registered under the `agentflow` namespace, with the run logic in the [engine](src/core/engine.ts).
 
 - Workflows load from `.agents/workflow/{id}/workflow.yaml` in the directory OpenCode runs in.
+  Unregistered files must resolve inside that root even through symlinks; registered paths are trusted.
 - Runs are stored per session in the plugin's `ctx.storage`.
 - The session context includes a reminder to reread an active step's instructions if compaction removes them.
 - Workflow changes migrate a run when its current step still exists; the agent must reread the instructions and retry.

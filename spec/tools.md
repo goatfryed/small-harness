@@ -25,6 +25,8 @@ The OpenCode plugin registers these tools under the `agentflow` namespace,
 so their effective names are prefixed: `agentflow_workflow_start`, `agentflow_escalate`, `agentflow_history`, and so on.
 Permission rules can match `agentflow_*` for all tools or `agentflow_workflow_*` for the workflow-specific tools.
 This document and the tool files use the short names.
+Unregistered workflow files must resolve inside the real `.agents/workflow` root, including through symlinks.
+Registered workflow paths are trusted.
 
 ## Runs
 
