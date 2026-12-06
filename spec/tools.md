@@ -1,6 +1,6 @@
 # Workflow tools
 
-Draft contract for tools that let an agent follow a workflow step by step, instead of reading the whole `workflow.md`.
+Contract for tools that let an agent follow a workflow step by step, instead of reading the whole `workflow.md`.
 Each tool is specified in [schemas/tools/](schemas/tools) in MCP tool shape: `name`, `description`, `inputSchema`, and `outputSchema`, all JSON Schema.
 `inputSchema` can be passed directly as `input` to an OpenCode tool registration.
 The shared shapes are [StepInfo](schemas/tools/step-info.schema.json) and [StepContext](schemas/tools/step-context.schema.json),
@@ -46,7 +46,6 @@ Registered workflow paths are trusted.
 
 Runs store a hash of the canonical parsed workflow, excluding its hash.
 Comments and YAML formatting changes do not migrate runs; exported Markdown uses a separate hash of the raw source.
-Runs stored with the older raw-source hash migrate once when next loaded.
 When the source changes, a run whose current step still exists migrates to the new version, preserving visits and recording the old and new hashes in history.
 The detecting call returns the current step with full instructions and a notice to reread them and retry, without performing its requested operation.
 `history` instead migrates and returns normally.

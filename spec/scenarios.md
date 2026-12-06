@@ -4,7 +4,7 @@ A scenario describes one run of an example workflow by an agent, and what a veri
 Scenarios live next to their workflow and its documentation: `examples/{workflow}/{name}.scenario.md`.
 When a workflow's scenarios grow or need fixtures or tools, move them into a subfolder.
 
-For now, scenarios are run ad hoc: a verifier agent starts the agent under test as a subagent and reports what it observed.
+Scenarios are run ad hoc: a verifier agent starts the agent under test as a subagent and reports what it observed.
 The format is meant to grow into an automated runner later, which checks `expect` deterministically
 and uses an LLM only for the judged part.
 

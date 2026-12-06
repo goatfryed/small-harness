@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Workflow",
-  "description": "A workflow an agent follows step by step. Unknown keys are not allowed; the parser ignores them except within delegation.",
+  "description": "A workflow an agent follows step by step. Format guide: docs/workflow-format.md.",
   "type": "object",
   "required": ["name"],
   "additionalProperties": false,
   "properties": {
     "name": {
       "type": "string",
-      "description": "Name of the workflow."
+      "description": "Name of the workflow, such as its id."
     },
     "description": {
       "type": "string",
@@ -20,7 +20,7 @@
     },
     "styles": {
       "type": "object",
-      "description": "Mermaid class definitions to add or override, keyed by class name.",
+      "description": "Mermaid class definitions for the exported diagram, keyed by class name; adds classes or overrides built-in ones: current_agent, subagent_process, subagent_utility, approval_gate, developer_approval_gate, handoff_agent_flow, state.",
       "propertyNames": { "$ref": "#/$defs/id" },
       "additionalProperties": { "type": "string", "pattern": "^[^\\r\\n;`]+$", "description": "One line, without semicolons or backticks." }
     },
@@ -63,21 +63,21 @@
         },
         "delegation": {
           "type": "object",
-          "description": "Informative delegation guidance; no dispatch is performed. Agent developer marks a developer decision or approval.",
+          "description": "Who carries out the step. Informative: shown to the agent, never dispatched.",
           "additionalProperties": false,
           "properties": {
-            "agent": { "type": "string" },
-            "model": { "type": "string" },
-            "prompt_template": { "type": "string", "description": "Plain text; placeholders such as {name} are not interpolated." }
+            "agent": { "type": "string", "description": "Agent that carries out the step; `developer` marks a developer decision or approval." },
+            "model": { "type": "string", "description": "Model for the agent, as provider/model." },
+            "prompt_template": { "type": "string", "description": "What to hand to the agent. Plain text; placeholders such as {name} are not interpolated." }
           }
         },
         "style": {
           "$ref": "#/$defs/id",
-          "description": "Mermaid class name overriding the default step style; must be built in or defined in styles."
+          "description": "Diagram class overriding the default: state for final steps, developer_approval_gate for developer delegation, subagent_process for other delegation, current_agent otherwise. Must be built in or defined in styles."
         },
         "verify": {
           "type": "string",
-          "description": "Done criteria. Gates the transitions that require it, by default the default transition, and may be repeated for confirmation. On a final step without such transitions, advisory for whoever receives the outcome."
+          "description": "Done criteria. Gates the default transition, and conditional ones with require-step-verified. On a final step without such transitions, advisory for whoever receives the outcome."
         },
         "transitions": {
           "type": "object",
