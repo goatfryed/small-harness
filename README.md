@@ -88,6 +88,8 @@ The generated `workflow.md` contains everything, since an agent reads it as a wh
 ## Workflow tools
 
 A draft contract for tools that let an agent follow a workflow step by step: [tools.md](spec/tools.md).
+Refer to workflows as `@agentflow:workflow:{workflow-id}`, for example `@agentflow:workflow:objective/plan`.
+Pass `objective/plan` to `agentflow_workflow_start`; the full reference also works.
 
 The [OpenCode plugin](src/opencode/plugin.ts) is a prototype that implements them,
 registered under the `agentflow` namespace, with the run logic in the [engine](src/core/engine.ts).

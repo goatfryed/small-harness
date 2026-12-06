@@ -59,6 +59,12 @@ test("runs a workflow from its entry step to a final step", async () => {
   ]);
 });
 
+test("accepts a full workflow reference", async () => {
+  expect(await engine().start("s", "@agentflow:workflow:review-loop")).toMatchObject({
+    workflow: { id: "review-loop" },
+  });
+});
+
 test("gives instructions only on the first visit, and on request", async () => {
   const flow = engine();
   await flow.start("s1", "review-loop");
