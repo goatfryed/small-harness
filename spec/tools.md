@@ -60,6 +60,8 @@ If the current step no longer exists, calls instruct the agent to escalate.
 A revisit returns only the summary; `workflow_current` gives the instructions again when the agent needs them.
 In place of the omitted instructions, the active step carries `instructionsHint`,
 a short note to call `workflow_current` if the instructions are no longer in the agent's context.
+The OpenCode plugin also adds a system reminder naming the workflow and step for active, unsettled runs,
+so the agent can reread instructions after compaction.
 `workflow_steps` is for looking ahead, such as "where can I get from here, and from there?",
 and keeps the overview small by leaving out instructions.
 `lookahead` follows transitions forward; how the run got somewhere is in `history`.

@@ -85,6 +85,7 @@ export class Engine {
   private readonly queues = new Map<string, Promise<unknown>>();
   /** Given in place of omitted instructions of the active step. */
   private readonly rereadHint: string;
+  private readonly currentTool: string;
 
   constructor(
     private readonly store: Store,
@@ -92,7 +93,15 @@ export class Engine {
     options: EngineOptions = {},
   ) {
     const tool = options.tool ?? ((name: string) => name);
+    this.currentTool = tool("workflow_current");
     this.rereadHint = `Instructions omitted on a revisit. If they are no longer in your context, call \`${tool("workflow_current")}\` to reread them in full.`;
+  }
+
+  /** Reminder independent of the workflow file, including after compaction. */
+  async reminder(session: string): Promise<string | undefined> {
+    const run = await this.run(session);
+    if (!run || run.settled) return undefined;
+    return `Workflow "${run.workflow}" is active in step "${run.current}". If the step's instructions are not in your context, call \`${this.currentTool}\`.`;
   }
 
   start(session: string, workflowId: string, stepId?: string): Promise<StepContext> {

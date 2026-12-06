@@ -94,6 +94,7 @@ registered under the `agentflow` namespace, with the run logic in the [engine](s
 
 - Workflows load from `.agents/workflow/{id}/workflow.yaml` in the directory OpenCode runs in.
 - Runs are stored per session in the plugin's `ctx.storage`.
+- The session context includes a reminder to reread an active step's instructions if compaction removes them.
 - Workflow changes migrate a run when its current step still exists; the agent must reread the instructions and retry.
   If the current step was removed, the agent can escalate and start again.
 - Load it from a project's `opencode.jsonc` by path, for example:

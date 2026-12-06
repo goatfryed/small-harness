@@ -135,6 +135,19 @@ test("records escalations in the history", async () => {
   ]);
 });
 
+test("reminds active sessions how to restore instructions", async () => {
+  const flow = engine();
+  expect(await flow.reminder("s1")).toBeUndefined();
+  await flow.start("s1", "review-loop");
+  expect(await flow.reminder("s1")).toContain('Workflow "review-loop" is active in step "draft"');
+  expect(await flow.reminder("s1")).toContain("`workflow_current`");
+  await flow.escalate("s1", "Blocked.");
+  expect(await flow.reminder("s1")).toContain('step "draft"');
+  await flow.transition("s1", { transition: "review", verified: true });
+  await flow.transition("s1", { transition: "default" });
+  expect(await flow.reminder("s1")).toBeUndefined();
+});
+
 test("starts anew only when the run is settled or escalated", async () => {
   const flow = engine();
   await flow.start("s1", "review-loop");
