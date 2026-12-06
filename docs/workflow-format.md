@@ -40,6 +40,7 @@ Entering a final step settles the run, so gate an outcome with `verify` on the t
 A string names a collaborator; an object has `name`, optional `role`, `agent`, `model`, `prompt`, and `class`.
 Workflow `collaborators` maps names to the same fields without `name`.
 Fields merge from built-in defaults, workflow defaults, then the step object.
+Duplicate names in a step are preserved but reported by validation and warned on export and plugin load.
 `role` can only be `subagent`; `agent` or `model` also imply that role.
 Without an `agent`, the acting agent chooses one.
 Name non-subagent collaborators with a leading `@`.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import { dirname, join } from "node:path";
 import { defineCommand, runMain, showUsage, type ArgsDef, type CommandDef, type ParsedArgs } from "citty";
-import { parseWorkflow } from "../core/index.ts";
+import { duplicateCollaborators, parseWorkflow } from "../core/index.ts";
 import { renderMarkdown } from "./render.ts";
 import { validate } from "./validate.ts";
 
@@ -49,8 +49,10 @@ const exportCommand = defineCommand({
       const target = join(dirname(path), "workflow.md");
       const done = await attempt(path, async () => {
         const source = await Bun.file(path).text();
-        const markdown = renderMarkdown(parseWorkflow(source), source);
+        const workflow = parseWorkflow(source);
+        const markdown = renderMarkdown(workflow, source);
         if (!args.check) {
+          for (const duplicate of duplicateCollaborators(workflow)) console.warn(`${path}: warning: ${duplicate}`);
           await Bun.write(target, markdown);
           console.log(`${path} -> ${target}`);
           return true;

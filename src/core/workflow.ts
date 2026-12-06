@@ -78,6 +78,19 @@ export function ordered(transitions: Transition[]): Transition[] {
   return [...transitions.filter((t) => t.when), ...transitions.filter((t) => !t.when)];
 }
 
+/** Duplicate collaborator diagnostics, once per name in each step. */
+export function duplicateCollaborators(workflow: Workflow): string[] {
+  return workflow.steps.flatMap((step) => {
+    const seen = new Set<string>();
+    const duplicates = new Set<string>();
+    for (const collaborator of step.collaboration ?? []) {
+      if (seen.has(collaborator.name)) duplicates.add(collaborator.name);
+      seen.add(collaborator.name);
+    }
+    return [...duplicates].map((name) => `steps.${step.id}.collaboration: duplicate collaborator "${name}"`);
+  });
+}
+
 /** Short hash of source text, used by exports to detect stale Markdown. */
 export function workflowHash(source: string): string {
   return createHash("sha256").update(source).digest("hex").slice(0, 12);

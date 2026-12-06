@@ -1,7 +1,7 @@
 import { join, relative, resolve, sep } from "node:path";
 import { realpath } from "node:fs/promises";
 import { Plugin } from "@opencode/plugin";
-import { Engine, FlowError, parseWorkflow, WorkflowError } from "../core/index.ts";
+import { duplicateCollaborators, Engine, FlowError, parseWorkflow, WorkflowError } from "../core/index.ts";
 import { resolveAgents } from "./collaboration.ts";
 import startSpec from "../../spec/schemas/tools/workflow_start.json";
 import currentSpec from "../../spec/schemas/tools/workflow_current.json";
@@ -51,6 +51,7 @@ export default Plugin.define({
         }
         try {
           const workflow = parseWorkflow(await file.text());
+          for (const duplicate of duplicateCollaborators(workflow)) console.warn(`[agentflow] Workflow "${id}": ${duplicate}`);
           const agents = await ctx.agent.list({ location: { directory: ctx.location.directory } });
           return resolveAgents(workflow, new Set(agents.data.map((agent) => agent.id)));
         } catch (error) {

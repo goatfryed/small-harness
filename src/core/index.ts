@@ -1,4 +1,4 @@
-export { parseWorkflow, ordered, workflowHash, STYLES, WorkflowError, type Step, type Transition, type Workflow } from "./workflow.ts";
+export { parseWorkflow, ordered, duplicateCollaborators, workflowHash, STYLES, WorkflowError, type Step, type Transition, type Workflow } from "./workflow.ts";
 export {
   Engine,
   FlowError,

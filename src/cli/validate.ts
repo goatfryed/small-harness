@@ -1,5 +1,5 @@
 import Ajv2020 from "ajv/dist/2020.js";
-import { parseWorkflow, WorkflowError, type Workflow } from "../core/index.ts";
+import { duplicateCollaborators, parseWorkflow, WorkflowError, type Workflow } from "../core/index.ts";
 import schema from "../../spec/schemas/workflow.schema.json";
 
 const matchesSchema = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
@@ -31,7 +31,7 @@ export function validate(source: string): string[] {
 
 /** Problems that keep the workflow from being started or routed unambiguously. */
 function runnable(workflow: Workflow): string[] {
-  const problems: string[] = [];
+  const problems = duplicateCollaborators(workflow);
   if (!workflow.steps.some((step) => step.entry)) {
     problems.push("steps: no step is marked as entry, so the workflow cannot be started");
   }
