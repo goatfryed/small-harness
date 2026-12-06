@@ -73,5 +73,5 @@ missing `name`, values of the wrong kind, ids Mermaid cannot use, and transition
 - Frontmatter with `name`, `description`, and `generator-hash`, a hash of the YAML used to detect stale Markdown.
 - A note not to edit the file, and a short "how to follow" block.
 - A Mermaid graph of entry points and steps.
-- One section per step: summary, **Collaboration**, **Instructions**, **Verify**, and **Next**,
+- One section per step: summary, **Collaborate with**, **Instructions**, **Verify**, and **Next**,
   with conditional transitions first and the default marked *otherwise*.

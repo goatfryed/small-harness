@@ -33,11 +33,11 @@ test("renders transitions as conditional instructions", () => {
 test("renders collaboration without interpolating the prompt", () => {
   const source = "name: Collaboration\nsteps:\n  approve:\n    collaboration:\n      - name: worker\n        role: subagent\n        agent: worker-id\n        model: example/model\n        prompt: 'Review {artifact}.'\n";
   const markdown = renderMarkdown(parseWorkflow(source), source);
-  expect(markdown).toContain("#### Collaboration\n\n- `worker` (subagent), agent: `worker-id`, model: `example/model`");
-  expect(markdown).toContain("```\nReview {artifact}.\n```");
+  expect(markdown).toContain("#### Collaborate with\n\n- subagent `worker-id` called `worker` with model `example/model` using message template");
+  expect(markdown).toContain("  ```\n  Review {artifact}.\n  ```");
 });
 
-test("renders collaborator role and class without repetition", () => {
+test("renders collaborator names and agents without diagram classes", () => {
   const source = `name: Collaboration
 steps:
   start:
@@ -47,13 +47,21 @@ steps:
       - "@developer"
       - {name: "@worker", role: subagent, agent: coding/change-worker}
       - {name: "@reviewer", role: subagent, class: co_work}
+      - {name: same, agent: same}
 `;
   const markdown = renderMarkdown(parseWorkflow(source), source);
-  expect(markdown).toContain("- `coding/programmer` (co_work)\n");
-  expect(markdown).toContain("- `@probe` (subagent)\n");
-  expect(markdown).toContain("- `@developer` (human_loop)\n");
-  expect(markdown).toContain("- `@worker` (subagent), agent: `coding/change-worker`\n");
-  expect(markdown).toContain("- `@reviewer` (subagent, co_work)\n");
+  expect(markdown).toContain("- `coding/programmer`\n");
+  expect(markdown).toContain("- subagent `@probe`\n");
+  expect(markdown).toContain("- `@developer`\n");
+  expect(markdown).toContain("- subagent `coding/change-worker` called `@worker`\n");
+  expect(markdown).toContain("- subagent `@reviewer`\n");
+  expect(markdown).toContain("- subagent `same`\n");
+});
+
+test("indents multiline message templates and uses a safe fence", () => {
+  const source = "name: Test\nsteps:\n  start:\n    collaboration:\n      - name: '@user'\n        prompt: |\n          First line\n          ```\n          Last line\n";
+  const markdown = renderMarkdown(parseWorkflow(source), source);
+  expect(markdown).toContain("- `@user` using message template\n\n  ````\n  First line\n  ```\n  Last line\n  ````");
 });
 
 test("uses priority and final styles, with overrides only when used", () => {

@@ -101,13 +101,17 @@ function stepSection(step: Step, workflow: Workflow): string {
   if (step.summary) parts.push(step.summary);
   if (step.final) parts.push(`This is a **final** step: entering it settles the workflow with outcome \`${step.id}\`.`);
   if (step.collaboration?.length) {
-    parts.push("#### Collaboration");
+    parts.push("#### Collaborate with");
     for (const collaborator of step.collaboration) {
-      parts.push(`- \`${collaborator.name}\` (${collaborator.role && collaborator.role !== collaborator.class ? `${collaborator.role}, ` : ""}${collaborator.class})${collaborator.agent && collaborator.agent !== collaborator.name ? `, agent: \`${collaborator.agent}\`` : ""}${collaborator.model ? `, model: \`${collaborator.model}\`` : ""}`);
+      const who = !collaborator.role ? `\`${collaborator.name}\``
+        : collaborator.agent && collaborator.agent !== collaborator.name
+          ? `subagent \`${collaborator.agent}\` called \`${collaborator.name}\``
+          : `subagent \`${collaborator.name}\``;
+      const item = `- ${who}${collaborator.model ? ` with model \`${collaborator.model}\`` : ""}${collaborator.prompt ? " using message template" : ""}`;
       if (collaborator.prompt) {
         const fence = "`".repeat(Math.max(3, ...[...collaborator.prompt.matchAll(/`+/g)].map((match) => match[0].length + 1)));
-        parts.push(`${fence}\n${collaborator.prompt}\n${fence}`);
-      }
+        parts.push(`${item}\n\n${indent(`${fence}\n${collaborator.prompt}\n${fence}`, "  ")}`);
+      } else parts.push(item);
     }
   }
   if (step.instructions) parts.push("#### Instructions", step.instructions);
