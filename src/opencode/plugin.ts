@@ -58,7 +58,7 @@ export default Plugin.define({
       { tool: (name) => `${NAMESPACE}_${name}` },
     );
 
-    ctx.session.hook("context", async (context) => {
+    await ctx.session.hook("context", async (context) => {
       const text = await engine.reminder(context.sessionID);
       if (text) context.system.push({ type: "text", text });
     });
