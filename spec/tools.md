@@ -40,6 +40,7 @@ Registered workflow paths are trusted.
 - `workflow_start` fails while a run is active and not escalated, and replaces a settled or escalated run.
   Whether a run is settled or escalated is stored with it, so replacing it does not depend on its workflow file.
 - Calls that change a run are processed one at a time per session.
+  Serialization is per plugin instance and assumes the OpenCode host has one writer per session.
 
 ## Workflow changes
 
