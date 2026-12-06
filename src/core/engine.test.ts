@@ -155,6 +155,57 @@ test("ignores comments and formatting but migrates on instruction changes", asyn
   expect((await flow.history("s")).entries[0]?.type).toBe("migration");
 });
 
+test("hashless runs adopt the current hash silently", async () => {
+  let stored: Run = { workflow: "test", current: "draft", settled: false, visits: { draft: 1 }, history: [] };
+  const flow = new Engine({ get: async () => structuredClone(stored), set: async (_key, value) => { stored = structuredClone(value); } }, async () => workflow);
+  expect((await flow.current("s")).notice).toBeUndefined();
+  expect(stored.hash).toBe(workflow.hash);
+  expect(stored.history).toEqual([]);
+});
+
+test("history migrates normally and migration updates final status", async () => {
+  let version = workflow;
+  const data = new Map<string, string>();
+  const flow = new Engine({
+    get: async (key) => data.has(key) ? JSON.parse(data.get(key)!) : undefined,
+    set: async (key, value) => void data.set(key, JSON.stringify(value)),
+  }, async () => version);
+  await flow.start("s", "test");
+  version = parseWorkflow("name: Changed\nsteps:\n  draft:\n    entry: true\n    final: true\n");
+  expect(await flow.history("s")).toMatchObject({
+    workflow: "test", entries: [{ type: "migration", step: "draft" }],
+  });
+  expect(await flow.reminder("s")).toBeUndefined();
+  expect(await flow.start("s", "test")).toMatchObject({ step: { id: "draft", final: true } });
+});
+
+test("steps interrupts on migration and a retried transition proceeds", async () => {
+  let version = workflow;
+  const data = new Map<string, string>();
+  const flow = new Engine({
+    get: async (key) => data.has(key) ? JSON.parse(data.get(key)!) : undefined,
+    set: async (key, value) => void data.set(key, JSON.stringify(value)),
+  }, async () => version);
+  await flow.start("s", "test");
+  version = parseWorkflow("name: Changed\nsteps:\n  draft:\n    entry: true\n    instructions: Updated.\n    transitions:\n      done: done\n  done:\n    final: true\n");
+  expect(await flow.steps("s")).toMatchObject({ notice: expect.stringContaining("retry"), step: { id: "draft", instructions: "Updated." } });
+  expect(await flow.transition("s", { transition: "done" })).toMatchObject({ id: "done", final: true });
+  expect((await flow.history("s")).entries.map((entry) => entry.type)).toEqual(["migration", "transition"]);
+});
+
+test("retries the interrupted transition after a migration notice", async () => {
+  let version = workflow;
+  const data = new Map<string, string>();
+  const flow = new Engine({
+    get: async (key) => data.has(key) ? JSON.parse(data.get(key)!) : undefined,
+    set: async (key, value) => void data.set(key, JSON.stringify(value)),
+  }, async () => version);
+  await flow.start("s", "test");
+  version = parseWorkflow("name: Changed\nsteps:\n  draft:\n    entry: true\n    transitions:\n      done: done\n  done:\n    final: true\n");
+  expect(await flow.transition("s", { transition: "done" })).toMatchObject({ notice: expect.stringContaining("retry") });
+  expect(await flow.transition("s", { transition: "done" })).toMatchObject({ id: "done", final: true });
+});
+
 test("records escalations in the history", async () => {
   const flow = engine();
   await flow.start("s1", "review-loop");
