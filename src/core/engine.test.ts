@@ -82,9 +82,13 @@ steps:
   await expect(flow.print("missing")).rejects.toThrow("No workflow is running");
   await flow.start("s", "loop");
   expect(await flow.print("s")).toContain('step0("a<br>1")');
+  expect(await flow.print("s")).toContain('entry0(["start<br>0"]):::entry');
   await flow.escalate("s", "Blocked.");
   expect(await flow.print("s")).toContain('step0("a<br>1")');
-  for (let i = 0; i < 10; i++) await flow.transition("s", { transition: "next" });
+  for (let i = 0; i < 9; i++) await flow.transition("s", { transition: "next" });
+  expect(await flow.print("s")).toContain('entry0(["start<br>0"]):::entry');
+  await flow.transition("s", { transition: "next" });
+  expect(await flow.print("s")).toContain('entry0(["start"]):::entry');
   version = parseWorkflow(`
 name: Changed
 steps:
@@ -110,6 +114,28 @@ steps:
   expect(settled).toContain('step2(["done<br>13"])');
   expect(settled).toContain("class step2 autonomous\n    class step2 current\n    class step2 final");
   expect(settled.indexOf("classDef current")).toBeLessThan(settled.indexOf("classDef final"));
+});
+
+test("numbers only the chosen entry, and leaves older runs without an entry unnumbered", async () => {
+  const definition = parseWorkflow(`
+name: Entries
+steps:
+  first:
+    entry: first trigger
+  second:
+    entry: second trigger
+`);
+  let stored: Run | undefined;
+  const flow = new Engine({ get: async () => stored, set: async (_key, value) => { stored = structuredClone(value); } }, async () => definition);
+  await flow.start("s", "entries", "second");
+  expect(stored?.entry).toBe("second");
+  const diagram = await flow.print("s");
+  expect(diagram).toContain('entry0(["first trigger"]):::entry');
+  expect(diagram).toContain('entry1(["second trigger<br>0"]):::entry');
+  delete stored!.entry;
+  const oldDiagram = await flow.print("s");
+  expect(oldDiagram).toContain('entry1(["second trigger"]):::entry');
+  expect(oldDiagram).not.toContain("<br>0");
 });
 
 test("returns resolved collaboration in step information", async () => {

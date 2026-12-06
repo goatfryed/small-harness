@@ -13,6 +13,8 @@ export type Loader = (id: string) => Promise<Workflow>;
 export interface Run {
   workflow: string;
   current: string;
+  /** Entry step selected at start; absent for older runs. */
+  entry?: string;
   /** Whether the current step is final; stored so replacing a run does not depend on its workflow file. */
   settled: boolean;
   /** Set by an escalation, cleared by the next transition; an escalated run can be replaced. */
@@ -141,6 +143,7 @@ export class Engine {
       const run: Run = {
         workflow: workflowId,
         current: first.id,
+        entry: first.id,
         settled: first.final,
         hash: workflow.hash,
         visits: { [first.id]: 1 },
@@ -187,7 +190,7 @@ export class Engine {
         if (!recent.has(id)) recent.set(id, []);
         recent.get(id)!.push(i + 1);
       }
-      return mermaid(workflow, { current: run.current, visits: recent });
+      return mermaid(workflow, { current: run.current, visits: recent, entry: entered.length <= 10 ? run.entry : undefined });
     });
   }
 
