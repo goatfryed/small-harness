@@ -33,10 +33,10 @@ config:
     layout: elk
 ---
 flowchart TB
-    entry0(["greeting requested"]):::entry
+    entry0(("greeting requested")):::entry
     step0("Ask for the name")
-    step1(("Reply"))
-    step2(("Salty reply"))
+    step1(["Reply"])
+    step2(["Salty reply"])
 
     class step0 autonomous
     class step1 autonomous
