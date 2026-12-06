@@ -67,6 +67,7 @@ test("gives instructions only on the first visit, and on request", async () => {
   const again = await flow.transition("s1", { transition: "revise" });
   expect(again).toMatchObject({ id: "draft", visits: 2 });
   expect(again.instructions).toBeUndefined();
+  expect(again.instructionsHint).toContain("`workflow_current`");
 
   const current = await flow.current("s1");
   expect(current).toMatchObject({ workflow: { instructions: "Keep drafts short." }, step: { id: "draft", instructions: "Write a draft." } });
@@ -83,6 +84,7 @@ test("looks ahead from any step without moving or giving instructions", async ()
     ["done", false],
   ]);
   expect(ahead.every((step) => step.instructions === undefined)).toBe(true);
+  expect(ahead.filter((step) => step.instructionsHint).map((step) => step.id)).toEqual(["draft"]);
 
   const all = await flow.steps("s1");
   expect(all.map((step) => step.id)).toEqual(["draft", "review", "done"]);

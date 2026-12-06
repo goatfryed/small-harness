@@ -19,6 +19,10 @@
       "type": "string",
       "description": "Full instructions. Included on the first visit of a step and from workflow_current; never for a step the run is not in."
     },
+    "instructionsHint": {
+      "type": "string",
+      "description": "Only on the active step when its instructions are omitted, such as on a revisit: how to reread them with workflow_current."
+    },
     "verify": {
       "type": "string",
       "description": "Done criteria, gating the transitions marked requireStepVerified. On a final step without such transitions, advisory for whoever receives the outcome."

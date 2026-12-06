@@ -35,6 +35,8 @@ export interface StepInfo {
   active: boolean;
   summary?: string;
   instructions?: string;
+  /** In place of the omitted instructions of the active step: how to reread them. */
+  instructionsHint?: string;
   verify?: string;
   final?: boolean;
   transitions: TransitionInfo[];
@@ -65,15 +67,26 @@ export interface TransitionInfo {
 /** A call the agent can correct; its message says how. */
 export class FlowError extends Error {}
 
+export interface EngineOptions {
+  /** A workflow tool's name as the agent sees it, such as `agentflow_workflow_current`. Defaults to the short name. */
+  tool?: (name: string) => string;
+}
+
 /** Runs workflows bound to sessions, as specified in spec/tools.md. */
 export class Engine {
   /** Per-session queue, so read–modify–write operations on a run never interleave. */
   private readonly queues = new Map<string, Promise<unknown>>();
+  /** Given in place of omitted instructions of the active step. */
+  private readonly rereadHint: string;
 
   constructor(
     private readonly store: Store,
     private readonly load: Loader,
-  ) {}
+    options: EngineOptions = {},
+  ) {
+    const tool = options.tool ?? ((name: string) => name);
+    this.rereadHint = `Instructions omitted on a revisit. If they are no longer in your context, call \`${tool("workflow_current")}\` to reread them in full.`;
+  }
 
   start(session: string, workflowId: string, stepId?: string): Promise<StepContext> {
     return this.serial(session, async () => {
@@ -103,7 +116,7 @@ export class Engine {
         history: [],
       };
       await this.store.set(key(session), run);
-      return { workflow: workflowInfo(workflowId, workflow), step: info(first, run, true) };
+      return { workflow: workflowInfo(workflowId, workflow), step: info(first, run, true, this.rereadHint) };
     });
   }
 
@@ -111,7 +124,7 @@ export class Engine {
   async current(session: string): Promise<StepContext> {
     const run = await this.active(session);
     const workflow = await this.load(run.workflow);
-    return { workflow: workflowInfo(run.workflow, workflow), step: info(find(workflow, run.current), run, true) };
+    return { workflow: workflowInfo(run.workflow, workflow), step: info(find(workflow, run.current), run, true, this.rereadHint) };
   }
 
   /** All steps, or `from` and the steps reachable from it within `lookahead` transitions; never with instructions. */
@@ -121,7 +134,7 @@ export class Engine {
     const steps = options.from
       ? reachable(workflow, find(workflow, options.from), options.lookahead ?? 0)
       : workflow.steps;
-    return steps.map((step) => info(step, run, false));
+    return steps.map((step) => info(step, run, false, this.rereadHint));
   }
 
   transition(
@@ -162,7 +175,7 @@ export class Engine {
       run.settled = target.final;
       run.visits[target.id] = visits(run, target.id) + 1;
       await this.store.set(key(session), run);
-      return info(target, run, visits(run, target.id) === 1);
+      return info(target, run, visits(run, target.id) === 1, this.rereadHint);
     });
   }
 
@@ -172,7 +185,7 @@ export class Engine {
       const workflow = await this.load(run.workflow);
       run.history.push({ type: "escalation", step: run.current, escalationAbstract });
       await this.store.set(key(session), run);
-      return info(find(workflow, run.current), run, false);
+      return info(find(workflow, run.current), run, false, this.rereadHint);
     });
   }
 
@@ -262,13 +275,16 @@ function workflowInfo(id: string, workflow: Workflow): WorkflowInfo {
   };
 }
 
-function info(step: Step, run: Run, withInstructions: boolean): StepInfo {
+/** A step as the tools return it; the active step's omitted instructions are replaced by `rereadHint`. */
+function info(step: Step, run: Run, withInstructions: boolean, rereadHint: string): StepInfo {
+  const active = run.current === step.id;
   return {
     id: step.id,
     label: step.label,
-    active: run.current === step.id,
+    active,
     ...(step.summary && { summary: step.summary }),
     ...(withInstructions && step.instructions && { instructions: step.instructions }),
+    ...(!withInstructions && active && step.instructions && { instructionsHint: rereadHint }),
     ...(step.verify && { verify: step.verify }),
     ...(step.final && { final: true }),
     transitions: ordered(step.transitions).map((transition) => ({

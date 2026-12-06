@@ -49,6 +49,7 @@ export default Plugin.define({
           throw error;
         }
       },
+      { tool: (name) => `${NAMESPACE}_${name}` },
     );
 
     await ctx.tool.transform((editor) => {

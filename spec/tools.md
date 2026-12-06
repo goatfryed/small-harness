@@ -47,6 +47,8 @@ This document and the tool files use the short names.
 | Workflow `instructions` | From `workflow_start` and `workflow_current`, with the step they return. |
 
 A revisit returns only the summary; `workflow_current` gives the instructions again when the agent needs them.
+In place of the omitted instructions, the active step carries `instructionsHint`,
+a short note to call `workflow_current` if the instructions are no longer in the agent's context.
 `workflow_steps` is for looking ahead, such as "where can I get from here, and from there?",
 and keeps the overview small by leaving out instructions.
 `lookahead` follows transitions forward; how the run got somewhere is in `history`.
