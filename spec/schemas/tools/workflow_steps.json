@@ -11,6 +11,7 @@
       "lookahead": {
         "type": "integer",
         "minimum": 0,
+        "maximum": 100,
         "default": 0,
         "description": "With `from`: also return the steps reachable from it in up to this many transitions."
       }

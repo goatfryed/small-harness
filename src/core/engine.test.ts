@@ -88,6 +88,14 @@ test("looks ahead from any step without moving or giving instructions", async ()
   expect(all.map((step) => step.id)).toEqual(["draft", "review", "done"]);
 });
 
+test("stops looking ahead once no new steps are reachable", async () => {
+  const flow = engine();
+  await flow.start("s1", "review-loop");
+
+  const ahead = await flow.steps("s1", { from: "draft", lookahead: Number.MAX_SAFE_INTEGER });
+  expect(ahead.map((step) => step.id)).toEqual(["draft", "review", "done"]);
+});
+
 test("records escalations in the history", async () => {
   const flow = engine();
   await flow.start("s1", "review-loop");

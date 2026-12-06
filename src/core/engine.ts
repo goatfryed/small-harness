@@ -240,7 +240,7 @@ function reachable(workflow: Workflow, start: Step, depth: number): Step[] {
   const found = [start];
   const seen = new Set([start.id]);
   let frontier = [start];
-  for (let level = 0; level < depth; level++) {
+  for (let level = 0; level < depth && frontier.length > 0; level++) {
     const next: Step[] = [];
     for (const transition of frontier.flatMap((step) => ordered(step.transitions))) {
       if (seen.has(transition.to)) continue;
