@@ -41,7 +41,7 @@ config:
     layout: elk
 ---
 flowchart TB
-    entry0(("enter the dungeon")):::entry
+    entry0(["enter the dungeon"]):::entry
     step0("6 room")
     step1("4 room")
     step2("3 room")

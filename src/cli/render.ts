@@ -67,7 +67,7 @@ function mermaid(workflow: Workflow): string {
   const used = new Set([...workflow.steps.map(stepStyle), ...(workflow.steps.some((step) => step.final) ? ["final"] : []), ...(entries.length ? ["entry"] : [])]);
   const styles = { ...STYLES, ...workflow.styles };
   const nodes = [
-    ...entries.map((step) => `    entry${index.get(step.id)}(("${label(step.entry?.label ?? "start")}")):::entry`),
+    ...entries.map((step) => `    entry${index.get(step.id)}(["${label(step.entry?.label ?? "start")}"]):::entry`),
     ...workflow.steps.map((step) => `    ${node(step.id)}${step.final ? `(["${label(step.label)}"])` : `("${label(step.label)}")`}`),
   ];
   const edges = [

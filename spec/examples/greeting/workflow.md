@@ -33,7 +33,7 @@ config:
     layout: elk
 ---
 flowchart TB
-    entry0(("greeting requested")):::entry
+    entry0(["greeting requested"]):::entry
     step0("Ask for the name")
     step1(["Reply"])
     step2(["Salty reply"])

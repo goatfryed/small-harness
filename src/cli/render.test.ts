@@ -87,7 +87,7 @@ steps:
   const markdown = renderMarkdown(parseWorkflow(source), source);
   expect(markdown).toContain("class step1 subagent");
   expect(markdown).toContain("class step2 human_loop");
-  expect(markdown).toContain('entry0(("start")):::entry');
+  expect(markdown).toContain('entry0(["start"]):::entry');
   expect(markdown).toContain('step4(["end"])');
   expect(markdown).toContain("class step4 autonomous\n    class step4 final");
   expect(markdown).toContain("classDef autonomous fill:#fff");
