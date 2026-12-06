@@ -65,6 +65,7 @@ test("gives instructions only on the first visit, and on request", async () => {
   await flow.transition("s1", { transition: "review", verified: true });
 
   const again = await flow.transition("s1", { transition: "revise" });
+  if ("workflow" in again) throw new Error("unexpected migration");
   expect(again).toMatchObject({ id: "draft", visits: 2 });
   expect(again.instructions).toBeUndefined();
   expect(again.instructionsHint).toContain("`workflow_current`");
@@ -78,6 +79,7 @@ test("looks ahead from any step without moving or giving instructions", async ()
   await flow.start("s1", "review-loop");
 
   const ahead = await flow.steps("s1", { from: "review", lookahead: 1 });
+  if (!Array.isArray(ahead)) throw new Error("unexpected migration");
   expect(ahead.map((step) => [step.id, step.active])).toEqual([
     ["review", false],
     ["draft", true],
@@ -87,6 +89,7 @@ test("looks ahead from any step without moving or giving instructions", async ()
   expect(ahead.filter((step) => step.instructionsHint).map((step) => step.id)).toEqual(["draft"]);
 
   const all = await flow.steps("s1");
+  if (!Array.isArray(all)) throw new Error("unexpected migration");
   expect(all.map((step) => step.id)).toEqual(["draft", "review", "done"]);
 });
 
@@ -95,7 +98,30 @@ test("stops looking ahead once no new steps are reachable", async () => {
   await flow.start("s1", "review-loop");
 
   const ahead = await flow.steps("s1", { from: "draft", lookahead: Number.MAX_SAFE_INTEGER });
+  if (!Array.isArray(ahead)) throw new Error("unexpected migration");
   expect(ahead.map((step) => step.id)).toEqual(["draft", "review", "done"]);
+});
+
+test("migrates before acting, and permits escalation when the current step is removed", async () => {
+  let version = workflow;
+  const data = new Map<string, string>();
+  const flow = new Engine({
+    get: async (key) => data.has(key) ? JSON.parse(data.get(key)!) : undefined,
+    set: async (key, value) => void data.set(key, JSON.stringify(value)),
+  }, async () => version);
+  await flow.start("s", "review-loop");
+  version = parseWorkflow("name: Changed\nsteps:\n  draft:\n    entry: true\n    instructions: Read again.\n    transitions:\n      done: done\n  done:\n    final: true\n");
+  expect(await flow.transition("s", { transition: "review" })).toMatchObject({
+    notice: expect.stringContaining("retry"), step: { id: "draft", instructions: "Read again.", visits: 1 },
+  });
+  expect((await flow.history("s")).entries).toEqual([
+    { type: "migration", step: "draft", fromHash: workflow.hash!, toHash: version.hash! },
+  ]);
+  version = parseWorkflow("name: Removed\nsteps:\n  done:\n    entry: true\n");
+  await expect(flow.current("s")).rejects.toThrow("escalate");
+  expect(await flow.escalate("s", "Step removed.")).toEqual({ id: "draft" });
+  expect((await flow.history("s", "draft")).entries).toHaveLength(2);
+  expect(await flow.start("s", "review-loop")).toMatchObject({ step: { id: "done" } });
 });
 
 test("records escalations in the history", async () => {

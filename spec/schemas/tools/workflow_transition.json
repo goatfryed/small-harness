@@ -21,7 +21,10 @@
     "additionalProperties": false
   },
   "outputSchema": {
-    "$ref": "step-info.schema.json",
-    "description": "The step you entered, with instructions on its first visit."
+    "oneOf": [
+      { "$ref": "step-info.schema.json" },
+      { "$ref": "step-context.schema.json" }
+    ],
+    "description": "The step entered, or the current context with a notice if the workflow changed."
   }
 }

@@ -39,6 +39,16 @@ This document and the tool files use the short names.
   Whether a run is settled or escalated is stored with it, so replacing it does not depend on its workflow file.
 - Calls that change a run are processed one at a time per session.
 
+## Workflow changes
+
+Runs store the hash of the workflow source.
+When the source changes, a run whose current step still exists migrates to the new version, preserving visits and recording the old and new hashes in history.
+The detecting call returns the current step with full instructions and a notice to reread them and retry, without performing its requested operation.
+`history` instead migrates and returns normally.
+Older runs without a hash adopt the current hash silently.
+If the current step no longer exists, calls instruct the agent to escalate.
+`history` remains available, and `escalate` records the escalation without migrating, returning the removed step's id.
+
 ## What the agent gets when
 
 | Field | When it is returned |

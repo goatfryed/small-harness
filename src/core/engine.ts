@@ -16,6 +16,8 @@ export interface Run {
   settled: boolean;
   /** Set by an escalation, cleared by the next transition; an escalated run can be replaced. */
   escalated?: boolean;
+  /** Hash of the workflow version the run follows; a different hash on load migrates the run. */
+  hash?: string;
   visits: Record<string, number>;
   history: HistoryEntry[];
 }
@@ -29,7 +31,9 @@ export type HistoryEntry =
       verified?: boolean;
       evidenceAbstract?: string;
     }
-  | { type: "escalation"; step: string; escalationAbstract: string };
+  | { type: "escalation"; step: string; escalationAbstract: string }
+  /** The workflow changed; the run continues in `step` of the version with hash `toHash`. */
+  | { type: "migration"; step: string; fromHash: string; toHash: string };
 
 export interface StepInfo {
   id: string;
@@ -56,6 +60,7 @@ export interface WorkflowInfo {
 export interface StepContext {
   workflow: WorkflowInfo;
   step: StepInfo;
+  notice?: string;
 }
 
 export interface TransitionInfo {
@@ -114,6 +119,7 @@ export class Engine {
         workflow: workflowId,
         current: first.id,
         settled: first.final,
+        hash: workflow.hash,
         visits: { [first.id]: 1 },
         history: [],
       };
@@ -124,28 +130,34 @@ export class Engine {
 
   /** The current step, always with instructions. */
   async current(session: string): Promise<StepContext> {
-    const run = await this.active(session);
-    const workflow = await this.load(run.workflow);
-    return { workflow: workflowInfo(run.workflow, workflow), step: info(find(workflow, run.current), run, true, this.rereadHint) };
+    return this.serial(session, async () => {
+      const run = await this.active(session);
+      const { workflow, notice } = await this.reload(session, run);
+      return this.context(run, workflow, notice);
+    });
   }
 
   /** All steps, or `from` and the steps reachable from it within `lookahead` transitions; never with instructions. */
-  async steps(session: string, options: { from?: string; lookahead?: number } = {}): Promise<StepInfo[]> {
-    const run = await this.active(session);
-    const workflow = await this.load(run.workflow);
-    const steps = options.from
-      ? reachable(workflow, find(workflow, options.from), options.lookahead ?? 0)
-      : workflow.steps;
-    return steps.map((step) => info(step, run, false, this.rereadHint));
+  async steps(session: string, options: { from?: string; lookahead?: number } = {}): Promise<StepInfo[] | StepContext> {
+    return this.serial(session, async () => {
+      const run = await this.active(session);
+      const { workflow, notice } = await this.reload(session, run);
+      if (notice) return this.context(run, workflow, notice);
+      const steps = options.from
+        ? reachable(workflow, find(workflow, options.from), options.lookahead ?? 0)
+        : workflow.steps;
+      return steps.map((step) => info(step, run, false, this.rereadHint));
+    });
   }
 
   transition(
     session: string,
     input: { transition: string; verified?: boolean; evidenceAbstract?: string },
-  ): Promise<StepInfo> {
+  ): Promise<StepInfo | StepContext> {
     return this.serial(session, async () => {
       const run = await this.active(session);
-      const workflow = await this.load(run.workflow);
+      const { workflow, notice } = await this.reload(session, run);
+      if (notice) return this.context(run, workflow, notice);
       const step = find(workflow, run.current);
       const transition = step.transitions.find((candidate) => candidate.id === input.transition);
       if (!transition) {
@@ -182,26 +194,58 @@ export class Engine {
     });
   }
 
-  escalate(session: string, escalationAbstract: string): Promise<StepInfo> {
+  escalate(session: string, escalationAbstract: string): Promise<StepInfo | StepContext | { id: string }> {
     return this.serial(session, async () => {
       const run = await this.active(session);
-      const workflow = await this.load(run.workflow);
+      const { workflow, notice, missing } = await this.reload(session, run, true);
+      if (notice) return this.context(run, workflow, notice);
       run.history.push({ type: "escalation", step: run.current, escalationAbstract });
       run.escalated = true;
       await this.store.set(key(session), run);
-      return info(find(workflow, run.current), run, false, this.rereadHint);
+      return missing ? { id: run.current } : info(find(workflow, run.current), run, false, this.rereadHint);
     });
   }
 
   async history(session: string, step?: string): Promise<{ workflow: string; entries: HistoryEntry[] }> {
-    const run = await this.active(session);
-    if (step) find(await this.load(run.workflow), step);
-    const entries = step
-      ? run.history.filter((entry) =>
-          entry.type === "escalation" ? entry.step === step : entry.from === step || entry.to === step,
-        )
-      : run.history;
-    return { workflow: run.workflow, entries };
+    return this.serial(session, async () => {
+      const run = await this.active(session);
+      const { workflow, missing } = await this.reload(session, run, true);
+      if (step && !(missing && step === run.current)) find(workflow, step);
+      const entries = step
+        ? run.history.filter((entry) =>
+            entry.type !== "transition" ? entry.step === step : entry.from === step || entry.to === step,
+          )
+        : run.history;
+      return { workflow: run.workflow, entries };
+    });
+  }
+
+  private context(run: Run, workflow: Workflow, notice?: string): StepContext {
+    return {
+      workflow: workflowInfo(run.workflow, workflow),
+      step: info(find(workflow, run.current), run, true, this.rereadHint),
+      ...(notice && { notice }),
+    };
+  }
+
+  private async reload(session: string, run: Run, allowMissing = false): Promise<{ workflow: Workflow; notice?: string; missing?: boolean }> {
+    const workflow = await this.load(run.workflow);
+    if (!workflow.hash || workflow.hash === run.hash) return { workflow };
+    if (!run.hash) {
+      run.hash = workflow.hash;
+      await this.store.set(key(session), run);
+      return { workflow };
+    }
+    const step = workflow.steps.find((candidate) => candidate.id === run.current);
+    if (!step) {
+      if (allowMissing) return { workflow, missing: true };
+      throw new FlowError(`Workflow changed and current step "${run.current}" no longer exists; use \`escalate\`.`);
+    }
+    run.history.push({ type: "migration", step: run.current, fromHash: run.hash, toHash: workflow.hash });
+    run.hash = workflow.hash;
+    run.settled = step.final;
+    await this.store.set(key(session), run);
+    return { workflow, notice: `Workflow changed. The run continues in step "${run.current}" of the new version; read the instructions again, then retry.` };
   }
 
   /** Runs `operation` after earlier operations on the same session have finished. */

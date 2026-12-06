@@ -23,6 +23,16 @@
           "oneOf": [
             {
               "type": "object",
+              "required": ["type", "step", "fromHash", "toHash"],
+              "properties": {
+                "type": { "const": "migration" },
+                "step": { "type": "string" },
+                "fromHash": { "type": "string" },
+                "toHash": { "type": "string" }
+              }
+            },
+            {
+              "type": "object",
               "required": ["type", "from", "transition", "to"],
               "properties": {
                 "type": { "const": "transition" },

@@ -19,8 +19,10 @@
     "additionalProperties": false
   },
   "outputSchema": {
-    "type": "array",
-    "description": "With `from`, that step first, then the reachable steps, nearest first. Without `from`, all steps in workflow order.",
-    "items": { "$ref": "step-info.schema.json" }
+    "oneOf": [
+      { "type": "array", "items": { "$ref": "step-info.schema.json" } },
+      { "$ref": "step-context.schema.json" }
+    ],
+    "description": "Steps, or the current context with a notice if the workflow changed."
   }
 }

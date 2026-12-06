@@ -13,11 +13,16 @@
     "additionalProperties": false
   },
   "outputSchema": {
+    "oneOf": [
+    { "$ref": "step-context.schema.json" },
+    {
     "type": "object",
     "required": ["step", "next"],
     "properties": {
-      "step": { "$ref": "step-info.schema.json", "description": "The current step." },
+      "step": { "anyOf": [{ "$ref": "step-info.schema.json" }, { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } }], "description": "The current step, or its id if removed." },
       "next": { "type": "string", "description": "What to do now: end your turn with the full escalation." }
     }
+    }
+    ]
   }
 }

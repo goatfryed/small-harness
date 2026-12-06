@@ -19,6 +19,7 @@
         }
       }
     },
-    "step": { "$ref": "step-info.schema.json" }
+    "step": { "$ref": "step-info.schema.json" },
+    "notice": { "type": "string", "description": "Workflow changed; read the instructions and retry the interrupted call." }
   }
 }

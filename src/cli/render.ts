@@ -1,5 +1,4 @@
-import { createHash } from "node:crypto";
-import { ordered, type Step, type Transition, type Workflow } from "../core/index.ts";
+import { ordered, workflowHash, type Step, type Transition, type Workflow } from "../core/index.ts";
 
 /** Renders agent instructions for a workflow. `source` is the YAML text, used for the generator hash. */
 export function renderMarkdown(workflow: Workflow, source: string): string {
@@ -16,9 +15,7 @@ export function renderMarkdown(workflow: Workflow, source: string): string {
   return sections.join("\n\n") + "\n";
 }
 
-export function generatorHash(source: string): string {
-  return createHash("sha256").update(source).digest("hex").slice(0, 12);
-}
+export const generatorHash = workflowHash;
 
 function frontmatter(workflow: Workflow, source: string): string {
   const lines = ["---", `name: ${yamlScalar(workflow.name)}`];
