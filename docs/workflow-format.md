@@ -40,11 +40,10 @@ Entering a final step settles the run, so gate an outcome with `verify` on the t
 A string names a collaborator; an object has `name`, optional `role`, `agent`, `model`, `prompt`, and `class`.
 Workflow `collaborators` maps names to the same fields without `name`.
 Fields merge from built-in defaults, workflow defaults, then the step object.
-`role` can only be `subagent`; `agent` and `model` require that role after merging.
+`role` can only be `subagent`; `agent` or `model` also imply that role.
 Without an `agent`, the acting agent chooses one.
 Name non-subagent collaborators with a leading `@`.
-Names found in `.opencode/agents/**/*.md` resolve to subagents with the name as agent id unless a role is specified.
-The plugin uses the project directory; the CLI searches upward from each workflow for the nearest agent directory.
+Core and the CLI resolve only the YAML; the OpenCode plugin also resolves role-less names matching host agent ids as subagents.
 `@developer` and `@user` default to `human_loop`; `@requester` and `@parent` to `co_work`.
 Other collaborators default to `subagent` class for subagents and `co_work` otherwise.
 

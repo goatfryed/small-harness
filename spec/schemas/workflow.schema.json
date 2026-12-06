@@ -40,7 +40,7 @@
     "collaborator": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Partial defaults; after merging, agent and model require role subagent.",
+      "description": "Partial defaults; agent or model implies role subagent after merging.",
       "properties": {
         "role": { "const": "subagent", "description": "Omit for a party the agent works with." },
         "agent": { "type": "string", "description": "Concrete agent id; if omitted the acting agent chooses." },
@@ -56,10 +56,10 @@
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "role": { "const": "subagent" },
-        "agent": { "type": "string", "description": "Requires role subagent after merging." },
+        "agent": { "type": "string", "description": "Implies role subagent after merging." },
         "prompt": { "type": "string" },
         "class": { "enum": ["autonomous", "subagent", "co_work", "human_loop"] },
-        "model": { "type": "string", "description": "Requires role subagent after merging." }
+        "model": { "type": "string", "description": "Implies role subagent after merging." }
       }
     },
     "id": {
@@ -93,7 +93,7 @@
         },
         "collaboration": {
           "type": "array",
-          "description": "Strings are names; fields merge from built-in defaults, workflow collaborators, then step fields. Catalog names without role become subagents with agent defaulting to the name. @developer and @user default to human_loop; @requester and @parent to co_work. Class priority: autonomous < subagent < co_work < human_loop; no collaborators means autonomous.",
+          "description": "Strings are names; fields merge from built-in defaults, workflow collaborators, then step fields. Agent or model implies role subagent; the OpenCode plugin also resolves role-less names matching host agent ids. @developer and @user default to human_loop; @requester and @parent to co_work. Class priority: autonomous < subagent < co_work < human_loop; no collaborators means autonomous.",
           "items": { "oneOf": [{ "type": "string", "minLength": 1 }, { "$ref": "#/$defs/stepCollaborator" }] }
         },
         "verify": {

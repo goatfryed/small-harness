@@ -48,8 +48,8 @@ steps:
       - {name: "@worker", role: subagent, agent: coding/change-worker}
       - {name: "@reviewer", role: subagent, class: co_work}
 `;
-  const markdown = renderMarkdown(parseWorkflow(source, { agents: new Set(["coding/programmer"]) }), source);
-  expect(markdown).toContain("- `coding/programmer` (subagent)\n");
+  const markdown = renderMarkdown(parseWorkflow(source), source);
+  expect(markdown).toContain("- `coding/programmer` (co_work)\n");
   expect(markdown).toContain("- `@probe` (subagent)\n");
   expect(markdown).toContain("- `@developer` (human_loop)\n");
   expect(markdown).toContain("- `@worker` (subagent), agent: `coding/change-worker`\n");

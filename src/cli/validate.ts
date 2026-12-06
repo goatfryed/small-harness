@@ -9,7 +9,7 @@ const matchesSchema = new Ajv2020({ allErrors: true, strict: false }).compile(sc
  * Returns the problems found; an empty list means the workflow is valid.
  * `agentflow export` stays lenient and only applies the parser's rules.
  */
-export function validate(source: string, agents?: ReadonlySet<string>): string[] {
+export function validate(source: string): string[] {
   let data: unknown;
   try {
     data = Bun.YAML.parse(source);
@@ -21,22 +21,12 @@ export function validate(source: string, agents?: ReadonlySet<string>): string[]
     ? []
     : (matchesSchema.errors ?? []).map((error) => `${path(error.instancePath)}: ${error.message}`);
   try {
-    problems.push(...runnable(parseWorkflow(source, { agents })));
+    problems.push(...runnable(parseWorkflow(source)));
   } catch (error) {
     if (!(error instanceof WorkflowError)) throw error;
     problems.push(error.message);
   }
   return [...new Set(problems)];
-}
-
-export function warnings(source: string, agents: ReadonlySet<string>): string[] {
-  const workflow = parseWorkflow(source, { agents });
-  const data = Bun.YAML.parse(source) as { steps?: Record<string, { collaboration?: unknown[] }> };
-  return workflow.steps.flatMap((step) => (data.steps?.[step.id]?.collaboration ?? []).flatMap((item, index) =>
-    typeof item === "string" && !item.startsWith("@") && !step.collaboration?.[index]?.role
-      ? [`steps.${step.id}.collaboration.${index}: "${item}" is not in the agent catalog; use @ for non-subagent collaborators`]
-      : [],
-  ));
 }
 
 /** Problems that keep the workflow from being started or routed unambiguously. */

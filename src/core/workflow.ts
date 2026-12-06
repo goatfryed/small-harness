@@ -10,6 +10,7 @@ export const STYLES: Record<string, string> = {
 };
 
 export type CollaborationClass = "autonomous" | "subagent" | "co_work" | "human_loop";
+export const explicitClass = Symbol("explicitClass");
 export interface Collaborator {
   name: string;
   role?: "subagent";
@@ -17,6 +18,7 @@ export interface Collaborator {
   class: CollaborationClass;
   prompt?: string;
   model?: string;
+  [explicitClass]?: boolean;
 }
 type CollaboratorFields = Partial<Omit<Collaborator, "name">>;
 const DEFAULTS: Record<string, CollaboratorFields> = {
@@ -89,7 +91,7 @@ const ID = /^[A-Za-z][\w-]*$/;
 
 type Data = Record<string, unknown>;
 
-export function parseWorkflow(source: string, options: { agents?: ReadonlySet<string> } = {}): Workflow {
+export function parseWorkflow(source: string): Workflow {
   const data = record(Bun.YAML.parse(source), "workflow");
 
   const collaborators = data.collaborators == null ? undefined : Object.fromEntries(
@@ -109,7 +111,7 @@ export function parseWorkflow(source: string, options: { agents?: ReadonlySet<st
       }),
     ),
     collaborators,
-    steps: Object.entries(record(data.steps ?? {}, "steps")).map(([id, value]) => parseStep(id, value, collaborators, options.agents)),
+    steps: Object.entries(record(data.steps ?? {}, "steps")).map(([id, value]) => parseStep(id, value, collaborators)),
   };
   validate(workflow);
   workflow.hash = workflowHash(JSON.stringify(workflow, (_key, value: unknown) =>
@@ -120,7 +122,7 @@ export function parseWorkflow(source: string, options: { agents?: ReadonlySet<st
   return workflow;
 }
 
-function parseStep(id: string, value: unknown, collaborators?: Record<string, CollaboratorFields>, agents?: ReadonlySet<string>): Step {
+function parseStep(id: string, value: unknown, collaborators?: Record<string, CollaboratorFields>): Step {
   const path = `steps.${id}`;
   const data = record(value ?? {}, path);
   return {
@@ -130,7 +132,7 @@ function parseStep(id: string, value: unknown, collaborators?: Record<string, Co
     final: flag(data.final, `${path}.final`),
     summary: text(data.summary, `${path}.summary`),
     instructions: text(data.instructions, `${path}.instructions`),
-    collaboration: parseCollaboration(data.collaboration, `${path}.collaboration`, collaborators, agents),
+    collaboration: parseCollaboration(data.collaboration, `${path}.collaboration`, collaborators),
     verify: text(data.verify, `${path}.verify`),
     transitions: Object.entries(record(data.transitions ?? {}, `${path}.transitions`)).map(([key, value]) =>
       parseTransition(key, value, `${path}.transitions.${key}`),
@@ -161,7 +163,7 @@ function parseCollaborator(value: unknown, path: string, named: boolean): Collab
   };
 }
 
-function parseCollaboration(value: unknown, path: string, collaborators?: Record<string, CollaboratorFields>, agents?: ReadonlySet<string>): Collaborator[] | undefined {
+function parseCollaboration(value: unknown, path: string, collaborators?: Record<string, CollaboratorFields>): Collaborator[] | undefined {
   if (value == null) return undefined;
   if (!Array.isArray(value)) throw new WorkflowError(`${path}: expected an array`);
   return value.map((item, index) => {
@@ -169,11 +171,10 @@ function parseCollaboration(value: unknown, path: string, collaborators?: Record
     const local = typeof item === "string" ? { name: required(text(item, itemPath), itemPath) } : parseCollaborator(item, itemPath, true);
     const name = local.name!;
     const merged = { ...(Object.hasOwn(DEFAULTS, name) ? DEFAULTS[name] : {}), ...(collaborators && Object.hasOwn(collaborators, name) ? collaborators[name] : {}), ...local };
-    const catalogMatch = !merged.role && agents?.has(name);
-    const role = merged.role ?? (catalogMatch ? "subagent" : undefined);
-    const agent = merged.agent ?? (catalogMatch ? name : undefined);
-    if (!role && (agent !== undefined || merged.model !== undefined)) throw new WorkflowError(`${itemPath}: agent and model require role subagent`);
-    return { name, ...(role && { role }), ...(agent && { agent }), ...(merged.model && { model: merged.model }), ...(merged.prompt && { prompt: merged.prompt }), class: merged.class ?? (role ? "subagent" : "co_work") };
+    const role = merged.role ?? (merged.agent || merged.model ? "subagent" : undefined);
+    const collaborator: Collaborator = { name, ...(role && { role }), ...(merged.agent && { agent: merged.agent }), ...(merged.model && { model: merged.model }), ...(merged.prompt && { prompt: merged.prompt }), class: merged.class ?? (role ? "subagent" : "co_work") };
+    if (merged.class) Object.defineProperty(collaborator, explicitClass, { value: true });
+    return collaborator;
   });
 }
 /** `true` or a label marks an entry; `false` or nothing does not. */

@@ -77,15 +77,12 @@ steps:
   ]);
 });
 
-test("rejects unknown collaborator keys and models on roles", () => {
+test("rejects unknown collaborator keys", () => {
   expect(() => parseWorkflow("name: Test\nsteps:\n  start:\n    collaboration:\n      - name: x\n        typo: x\n")).toThrow("unknown collaborator key");
   expect(() => parseWorkflow("name: Test\ncollaborators:\n  x:\n    typo: x\n")).toThrow("unknown collaborator key");
-  for (const field of ["agent", "model"]) {
-    expect(() => parseWorkflow(`name: Test\ncollaborators:\n  x:\n    ${field}: x\nsteps:\n  start:\n    collaboration: [x]\n`)).toThrow("require role subagent");
-  }
 });
 
-test("resolves catalog and partial workflow fields after merging", () => {
+test("infers subagents from agent and model after merging", () => {
   const workflow = parseWorkflow(`
 name: Test
 collaborators:
@@ -94,19 +91,17 @@ collaborators:
 steps:
   start:
     collaboration:
-      - catalog
-      - name: catalog
-        role: subagent
+      - plain
+      - name: worker
         agent: other
-      - name: catalog
+      - name: worker
         role: subagent
-      - name: named
-        role: subagent
-`, { agents: new Set(["catalog"]) });
+      - named
+`);
   expect(workflow.steps[0]?.collaboration).toEqual([
-    { name: "catalog", role: "subagent", agent: "catalog", class: "subagent" },
-    { name: "catalog", role: "subagent", agent: "other", class: "subagent" },
-    { name: "catalog", role: "subagent", class: "subagent" },
+    { name: "plain", class: "co_work" },
+    { name: "worker", role: "subagent", agent: "other", class: "subagent" },
+    { name: "worker", role: "subagent", class: "subagent" },
     { name: "named", role: "subagent", model: "example/model", class: "subagent" },
   ]);
 });
