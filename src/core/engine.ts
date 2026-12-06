@@ -41,7 +41,7 @@ export interface StepInfo {
   active: boolean;
   summary?: string;
   instructions?: string;
-  collaboration?: Step["collaboration"];
+  collaboration?: Step["collaboration"] | string[];
   /** In place of the omitted instructions of the active step: how to reread them. */
   instructionsHint?: string;
   verify?: string;
@@ -355,7 +355,7 @@ function info(step: Step, run: Run, withInstructions: boolean, rereadHint: strin
     label: step.label,
     active,
     ...(step.summary && { summary: step.summary }),
-    ...(step.collaboration && { collaboration: step.collaboration }),
+    ...(step.collaboration && { collaboration: withInstructions ? step.collaboration : step.collaboration.map((collaborator) => collaborator.name) }),
     ...(withInstructions && step.instructions && { instructions: step.instructions }),
     ...(!withInstructions && active && step.instructions && { instructionsHint: rereadHint }),
     ...(step.verify && { verify: step.verify }),

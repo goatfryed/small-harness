@@ -16,20 +16,29 @@
       "description": "The gist of the step. Always included."
     },
     "collaboration": {
-      "type": "array",
-      "description": "Resolved collaborators.",
-      "items": {
-        "type": "object",
-        "required": ["name", "class"],
-        "properties": {
-          "role": { "const": "subagent" },
-          "agent": { "type": "string" },
-          "name": { "type": "string" },
-          "class": { "enum": ["autonomous", "subagent", "co_work", "human_loop"] },
-          "prompt": { "type": "string" },
-          "model": { "type": "string" }
+      "description": "Resolved objects with instructions; otherwise names only.",
+      "oneOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "class"],
+            "properties": {
+              "role": { "const": "subagent" },
+              "agent": { "type": "string" },
+              "name": { "type": "string" },
+              "class": { "enum": ["autonomous", "subagent", "co_work", "human_loop"] },
+              "prompt": { "type": "string" },
+              "model": { "type": "string" }
+            }
+          }
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
         }
-      }
+      ]
     },
     "instructions": {
       "type": "string",

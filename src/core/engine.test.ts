@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { Engine, type Run } from "./engine.ts";
 import { parseWorkflow } from "./workflow.ts";
+import Ajv2020 from "ajv/dist/2020.js";
+import stepInfoSchema from "../../spec/schemas/tools/step-info.schema.json";
 
 const workflow = parseWorkflow(`
 name: Review loop
@@ -65,6 +67,45 @@ test("returns resolved collaboration in step information", async () => {
   expect((await flow.start("s", "delegate")).step.collaboration).toEqual([
     { name: "@developer", class: "human_loop", prompt: "Review {item}." },
   ]);
+});
+
+test("discloses collaborator details with instructions and names otherwise", async () => {
+  const definition = parseWorkflow(`
+name: Collaboration
+steps:
+  start:
+    entry: true
+    instructions: Start.
+    collaboration:
+      - name: worker
+        role: subagent
+        prompt: Private prompt.
+    transitions:
+      next: next
+  next:
+    collaboration: ["@developer"]
+    transitions:
+      start: start
+  empty:
+    collaboration: []
+`);
+  const data = new Map<string, Run>();
+  const flow = new Engine({ get: async (key) => data.get(key), set: async (key, value) => { data.set(key, value); } }, async () => definition);
+  const details: NonNullable<typeof definition.steps[number]["collaboration"]> = [{ name: "worker", role: "subagent", class: "subagent", prompt: "Private prompt." }];
+  const checkSchema = new Ajv2020({ strict: false }).compile(stepInfoSchema);
+  const first = (await flow.start("s", "test")).step;
+  expect(first.collaboration).toEqual(details);
+  expect(checkSchema(first)).toBe(true);
+  const overview = await flow.steps("s");
+  if (!Array.isArray(overview)) throw new Error("unexpected migration");
+  expect(overview.map((step) => step.collaboration)).toEqual([["worker"], ["@developer"], []]);
+  expect(overview.every((step) => checkSchema(step))).toBe(true);
+  expect(await flow.transition("s", { transition: "next" })).toMatchObject({
+    collaboration: [{ name: "@developer", class: "human_loop" }],
+  });
+  expect(await flow.transition("s", { transition: "start" })).toMatchObject({ collaboration: ["worker"] });
+  expect((await flow.current("s")).step.collaboration).toEqual(details);
+  expect((await flow.escalate("s", "Blocked.")).step).toMatchObject({ collaboration: ["worker"] });
 });
 
 test("gives instructions only on the first visit, and on request", async () => {

@@ -59,7 +59,7 @@ If the current step no longer exists, calls instruct the agent to escalate.
 | Field | When it is returned |
 | --- | --- |
 | `summary`, `verify`, `transitions` | Always. |
-| `collaboration` | When specified, as a resolved array. |
+| `collaboration` | With instructions as resolved objects; otherwise names only. |
 | `instructions` | On the first visit of a step, and from `workflow_current`. Never for a step the run is not in. |
 | Workflow `instructions` | From `workflow_start` and `workflow_current`, with the step they return. |
 
