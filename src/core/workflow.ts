@@ -3,26 +3,27 @@ import { createHash } from "node:crypto";
 export const STYLES: Record<string, string> = {
   autonomous: "fill:#1B3029,stroke:#2D936C,stroke-width:2px",
   subagent: "fill:#1E2D3C,stroke:#6495C4,stroke-width:2px",
-  "co-work": "fill:#352719,stroke:#FF850A,stroke-width:2px",
-  "human-in-the-loop": "fill:#301B22,stroke:#B83A48,stroke-width:2px",
+  co_work: "fill:#352719,stroke:#FF850A,stroke-width:2px",
+  human_loop: "fill:#301B22,stroke:#B83A48,stroke-width:2px",
   final: "stroke-width:6px,stroke-dasharray:7 4",
   entry: "fill:#1A1A1A,stroke:#777D89",
 };
 
-export type CollaborationClass = "autonomous" | "subagent" | "co-work" | "human-in-the-loop";
+export type CollaborationClass = "autonomous" | "subagent" | "co_work" | "human_loop";
 export interface Collaborator {
-  type: "role" | "subagent";
   name: string;
+  role?: "subagent";
+  agent?: string;
   class: CollaborationClass;
   prompt?: string;
   model?: string;
 }
 type CollaboratorFields = Partial<Omit<Collaborator, "name">>;
 const DEFAULTS: Record<string, CollaboratorFields> = {
-  "@developer": { type: "role", class: "human-in-the-loop" },
-  "@user": { type: "role", class: "human-in-the-loop" },
-  "@requester": { type: "role", class: "co-work" },
-  "@parent": { type: "role", class: "co-work" },
+  "@developer": { class: "human_loop" },
+  "@user": { class: "human_loop" },
+  "@requester": { class: "co_work" },
+  "@parent": { class: "co_work" },
 };
 
 export interface Workflow {
@@ -88,17 +89,12 @@ const ID = /^[A-Za-z][\w-]*$/;
 
 type Data = Record<string, unknown>;
 
-export function parseWorkflow(source: string): Workflow {
+export function parseWorkflow(source: string, options: { agents?: ReadonlySet<string> } = {}): Workflow {
   const data = record(Bun.YAML.parse(source), "workflow");
 
   const collaborators = data.collaborators == null ? undefined : Object.fromEntries(
-    Object.entries(record(data.collaborators, "collaborators")).map(([name, value]) => {
-      const fields = parseCollaborator(value, `collaborators.${name}`, false);
-      if ((fields.type ?? (Object.hasOwn(DEFAULTS, name) ? DEFAULTS[name]?.type : undefined) ?? "role") === "role" && fields.model !== undefined) {
-        throw new WorkflowError(`collaborators.${name}.model: not allowed on a role`);
-      }
-      return [name, fields];
-    }),
+    Object.entries(record(data.collaborators, "collaborators")).map(([name, value]) =>
+      [name, parseCollaborator(value, `collaborators.${name}`, false)]),
   );
   const workflow: Workflow = {
     name: required(text(data.name, "name"), "name"),
@@ -113,7 +109,7 @@ export function parseWorkflow(source: string): Workflow {
       }),
     ),
     collaborators,
-    steps: Object.entries(record(data.steps ?? {}, "steps")).map(([id, value]) => parseStep(id, value, collaborators)),
+    steps: Object.entries(record(data.steps ?? {}, "steps")).map(([id, value]) => parseStep(id, value, collaborators, options.agents)),
   };
   validate(workflow);
   workflow.hash = workflowHash(JSON.stringify(workflow, (_key, value: unknown) =>
@@ -124,7 +120,7 @@ export function parseWorkflow(source: string): Workflow {
   return workflow;
 }
 
-function parseStep(id: string, value: unknown, collaborators?: Record<string, CollaboratorFields>): Step {
+function parseStep(id: string, value: unknown, collaborators?: Record<string, CollaboratorFields>, agents?: ReadonlySet<string>): Step {
   const path = `steps.${id}`;
   const data = record(value ?? {}, path);
   return {
@@ -134,7 +130,7 @@ function parseStep(id: string, value: unknown, collaborators?: Record<string, Co
     final: flag(data.final, `${path}.final`),
     summary: text(data.summary, `${path}.summary`),
     instructions: text(data.instructions, `${path}.instructions`),
-    collaboration: parseCollaboration(data.collaboration, `${path}.collaboration`, collaborators),
+    collaboration: parseCollaboration(data.collaboration, `${path}.collaboration`, collaborators, agents),
     verify: text(data.verify, `${path}.verify`),
     transitions: Object.entries(record(data.transitions ?? {}, `${path}.transitions`)).map(([key, value]) =>
       parseTransition(key, value, `${path}.transitions.${key}`),
@@ -145,27 +141,27 @@ function parseStep(id: string, value: unknown, collaborators?: Record<string, Co
 function parseCollaborator(value: unknown, path: string, named: boolean): CollaboratorFields & { name?: string } {
   const data = record(value, path);
   for (const key of Object.keys(data)) {
-    if (!["type", "prompt", "class", "model", ...(named ? ["name"] : [])].includes(key)) {
+    if (!["role", "agent", "prompt", "class", "model", ...(named ? ["name"] : [])].includes(key)) {
       throw new WorkflowError(`${path}.${key}: unknown collaborator key`);
     }
   }
-  const type = text(data.type, `${path}.type`);
+  const role = text(data.role, `${path}.role`);
   const klass = text(data.class, `${path}.class`);
-  if (type && type !== "role" && type !== "subagent") throw new WorkflowError(`${path}.type: expected role or subagent`);
-  if (klass && !["autonomous", "subagent", "co-work", "human-in-the-loop"].includes(klass)) {
+  if (role && role !== "subagent") throw new WorkflowError(`${path}.role: expected subagent`);
+  if (klass && !["autonomous", "subagent", "co_work", "human_loop"].includes(klass)) {
     throw new WorkflowError(`${path}.class: invalid collaboration class`);
   }
-  if (type === "role" && data.model != null) throw new WorkflowError(`${path}.model: not allowed on a role`);
   return {
     ...(named && { name: required(text(data.name, `${path}.name`), `${path}.name`) }),
-    ...(type && { type: type as Collaborator["type"] }),
+    ...(role && { role: "subagent" as const }),
+    ...(data.agent != null && { agent: required(text(data.agent, `${path}.agent`), `${path}.agent`) }),
     ...(klass && { class: klass as CollaborationClass }),
     ...(data.prompt != null && { prompt: required(text(data.prompt, `${path}.prompt`), `${path}.prompt`) }),
     ...(data.model != null && { model: required(text(data.model, `${path}.model`), `${path}.model`) }),
   };
 }
 
-function parseCollaboration(value: unknown, path: string, collaborators?: Record<string, CollaboratorFields>): Collaborator[] | undefined {
+function parseCollaboration(value: unknown, path: string, collaborators?: Record<string, CollaboratorFields>, agents?: ReadonlySet<string>): Collaborator[] | undefined {
   if (value == null) return undefined;
   if (!Array.isArray(value)) throw new WorkflowError(`${path}: expected an array`);
   return value.map((item, index) => {
@@ -173,9 +169,11 @@ function parseCollaboration(value: unknown, path: string, collaborators?: Record
     const local = typeof item === "string" ? { name: required(text(item, itemPath), itemPath) } : parseCollaborator(item, itemPath, true);
     const name = local.name!;
     const merged = { ...(Object.hasOwn(DEFAULTS, name) ? DEFAULTS[name] : {}), ...(collaborators && Object.hasOwn(collaborators, name) ? collaborators[name] : {}), ...local };
-    const type = merged.type ?? "role";
-    if (type === "role" && merged.model !== undefined) throw new WorkflowError(`${itemPath}.model: not allowed on a role`);
-    return { type, name, class: merged.class ?? (type === "subagent" ? "subagent" : "co-work"), ...(merged.prompt && { prompt: merged.prompt }), ...(merged.model && { model: merged.model }) };
+    const catalogMatch = !merged.role && agents?.has(name);
+    const role = merged.role ?? (catalogMatch ? "subagent" : undefined);
+    const agent = merged.agent ?? (catalogMatch ? name : undefined);
+    if (!role && (agent !== undefined || merged.model !== undefined)) throw new WorkflowError(`${itemPath}: agent and model require role subagent`);
+    return { name, ...(role && { role }), ...(agent && { agent }), ...(merged.model && { model: merged.model }), ...(merged.prompt && { prompt: merged.prompt }), class: merged.class ?? (role ? "subagent" : "co_work") };
   });
 }
 /** `true` or a label marks an entry; `false` or nothing does not. */

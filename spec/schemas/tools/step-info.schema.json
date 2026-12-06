@@ -20,11 +20,12 @@
       "description": "Resolved collaborators.",
       "items": {
         "type": "object",
-        "required": ["type", "name", "class"],
+        "required": ["name", "class"],
         "properties": {
-          "type": { "enum": ["role", "subagent"] },
+          "role": { "const": "subagent" },
+          "agent": { "type": "string" },
           "name": { "type": "string" },
-          "class": { "enum": ["autonomous", "subagent", "co-work", "human-in-the-loop"] },
+          "class": { "enum": ["autonomous", "subagent", "co_work", "human_loop"] },
           "prompt": { "type": "string" },
           "model": { "type": "string" }
         }

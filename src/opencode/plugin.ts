@@ -2,6 +2,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { realpath } from "node:fs/promises";
 import { Plugin } from "@opencode/plugin";
 import { Engine, FlowError, parseWorkflow, WorkflowError } from "../core/index.ts";
+import { agentCatalog } from "../core/agents.ts";
 import startSpec from "../../spec/schemas/tools/workflow_start.json";
 import currentSpec from "../../spec/schemas/tools/workflow_current.json";
 import stepsSpec from "../../spec/schemas/tools/workflow_steps.json";
@@ -49,7 +50,7 @@ export default Plugin.define({
           }
         }
         try {
-          return parseWorkflow(await file.text());
+          return parseWorkflow(await file.text(), { agents: await agentCatalog(ctx.location.directory) });
         } catch (error) {
           if (error instanceof WorkflowError) throw new FlowError(`Workflow "${id}" is invalid: ${error.message}`);
           throw error;

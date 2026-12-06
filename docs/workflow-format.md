@@ -37,16 +37,19 @@ Entering a final step settles the run, so gate an outcome with `verify` on the t
 
 ## Collaboration and diagram styles
 
-A string names a collaborator; an object has `name`, optional `type`, `prompt`, and `class`,
-and `model` only for a subagent.
+A string names a collaborator; an object has `name`, optional `role`, `agent`, `model`, `prompt`, and `class`.
 Workflow `collaborators` maps names to the same fields without `name`.
 Fields merge from built-in defaults, workflow defaults, then the step object.
-Type defaults to `role`.
-`@developer` and `@user` default to `human-in-the-loop`; `@requester` and `@parent` to `co-work`.
-Other collaborators default to `subagent` class for subagents and `co-work` for roles.
+`role` can only be `subagent`; `agent` and `model` require that role after merging.
+Without an `agent`, the acting agent chooses one.
+Name non-subagent collaborators with a leading `@`.
+Names found in `.opencode/agents/**/*.md` resolve to subagents with the name as agent id unless a role is specified.
+The plugin uses the project directory; the CLI searches upward from each workflow for the nearest agent directory.
+`@developer` and `@user` default to `human_loop`; `@requester` and `@parent` to `co_work`.
+Other collaborators default to `subagent` class for subagents and `co_work` otherwise.
 
 The diagram uses the highest collaborator class in this order:
-`autonomous`, `subagent`, `co-work`, `human-in-the-loop`.
+`autonomous`, `subagent`, `co_work`, `human_loop`.
 Steps without collaborators use `autonomous`; final steps also get `final`.
 Entry nodes use `entry`.
 Workflow `styles` overrides these definitions with one-line values without semicolons or backticks.

@@ -63,7 +63,7 @@ test("returns resolved collaboration in step information", async () => {
   const delegated = parseWorkflow("name: Delegate\nsteps:\n  ask:\n    entry: true\n    collaboration:\n      - name: '@developer'\n        prompt: 'Review {item}.'\n");
   const flow = new Engine({ get: async () => undefined, set: async () => {} }, async () => delegated);
   expect((await flow.start("s", "delegate")).step.collaboration).toEqual([
-    { name: "@developer", type: "role", class: "human-in-the-loop", prompt: "Review {item}." },
+    { name: "@developer", class: "human_loop", prompt: "Review {item}." },
   ]);
 });
 

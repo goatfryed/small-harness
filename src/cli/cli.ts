@@ -2,8 +2,9 @@
 import { dirname, join } from "node:path";
 import { defineCommand, runMain, showUsage, type ArgsDef, type CommandDef, type ParsedArgs } from "citty";
 import { parseWorkflow } from "../core/index.ts";
+import { agentCatalog } from "../core/agents.ts";
 import { renderMarkdown } from "./render.ts";
-import { validate } from "./validate.ts";
+import { validate, warnings } from "./validate.ts";
 
 const files = {
   files: {
@@ -21,7 +22,14 @@ const validateCommand = defineCommand({
     if (!(await known(args, cmd))) return;
     let ok = true;
     for (const path of args._) {
-      const problems = await attempt(path, async () => validate(await Bun.file(path).text()));
+      const result = await attempt(path, async () => {
+        const source = await Bun.file(path).text();
+        const agents = await agentCatalog(path, true);
+        const problems = validate(source, agents);
+        return { problems, warnings: problems.length ? [] : warnings(source, agents) };
+      });
+      const problems = result?.problems;
+      for (const warning of result?.warnings ?? []) console.warn(`${path}: warning: ${warning}`);
       if (problems === undefined) {
         ok = false;
       } else if (problems.length === 0) {
@@ -49,7 +57,7 @@ const exportCommand = defineCommand({
       const target = join(dirname(path), "workflow.md");
       const done = await attempt(path, async () => {
         const source = await Bun.file(path).text();
-        const markdown = renderMarkdown(parseWorkflow(source), source);
+        const markdown = renderMarkdown(parseWorkflow(source, { agents: await agentCatalog(path, true) }), source);
         if (!args.check) {
           await Bun.write(target, markdown);
           console.log(`${path} -> ${target}`);

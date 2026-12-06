@@ -31,9 +31,9 @@ test("renders transitions as conditional instructions", () => {
   expect(markdown).toContain("This is a **final** step: entering it settles the workflow with outcome `done`.");
 });
 test("renders collaboration without interpolating the prompt", () => {
-  const source = "name: Collaboration\nsteps:\n  approve:\n    collaboration:\n      - name: worker\n        type: subagent\n        model: example/model\n        prompt: 'Review {artifact}.'\n";
+  const source = "name: Collaboration\nsteps:\n  approve:\n    collaboration:\n      - name: worker\n        role: subagent\n        agent: worker-id\n        model: example/model\n        prompt: 'Review {artifact}.'\n";
   const markdown = renderMarkdown(parseWorkflow(source), source);
-  expect(markdown).toContain("#### Collaboration\n\n- `worker` (subagent, subagent), model: `example/model`");
+  expect(markdown).toContain("#### Collaboration\n\n- `worker` (subagent, subagent), agent: `worker-id`, model: `example/model`");
   expect(markdown).toContain("```\nReview {artifact}.\n```");
 });
 
@@ -41,7 +41,7 @@ test("uses priority and final styles, with overrides only when used", () => {
   const source = `name: Styles
 styles:
   autonomous: "fill:#fff"
-  co-work: "fill:#123"
+  co_work: "fill:#123"
   unused: "fill:#456"
 steps:
   start:
@@ -49,9 +49,9 @@ steps:
   delegated:
     collaboration:
       - name: worker
-        type: subagent
+        role: subagent
   approval:
-    collaboration: ["@developer", {name: worker, type: subagent}]
+    collaboration: ["@developer", {name: worker, role: subagent}]
   custom:
     collaboration: [someone]
   end:
@@ -59,7 +59,7 @@ steps:
 `;
   const markdown = renderMarkdown(parseWorkflow(source), source);
   expect(markdown).toContain("class step1 subagent");
-  expect(markdown).toContain("class step2 human_in_the_loop");
+  expect(markdown).toContain("class step2 human_loop");
   expect(markdown).toContain('step4(("end"))');
   expect(markdown).toContain("class step4 autonomous\n    class step4 final");
   expect(markdown).toContain("classDef autonomous fill:#fff");
