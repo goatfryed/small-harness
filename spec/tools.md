@@ -71,6 +71,7 @@ In place of the omitted instructions, the active step carries `instructionsHint`
 a short note to call `workflow_current` if the instructions are no longer in the agent's context.
 The OpenCode plugin also adds a system reminder naming the workflow and step for active, unsettled runs,
 so the agent can reread instructions after compaction.
+Reminder errors are logged and do not block the session request.
 `workflow_steps` is for looking ahead, such as "where can I get from here, and from there?",
 and keeps the overview small by leaving out instructions.
 `lookahead` follows transitions forward; how the run got somewhere is in `history`.

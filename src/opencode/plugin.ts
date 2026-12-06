@@ -59,8 +59,7 @@ export default Plugin.define({
     );
 
     await ctx.session.hook("context", async (context) => {
-      const text = await engine.reminder(context.sessionID);
-      if (text) context.system.push({ type: "text", text });
+      await addReminder(engine, context);
     });
 
     await ctx.tool.transform((editor) => {
@@ -129,6 +128,16 @@ export default Plugin.define({
     });
   },
 });
+
+/** A reminder failure must not block a session request. */
+export async function addReminder(engine: Pick<Engine, "reminder">, context: { sessionID: string; system: { type: "text"; text: string }[] }): Promise<void> {
+  try {
+    const text = await engine.reminder(context.sessionID);
+    if (text) context.system.push({ type: "text", text });
+  } catch (error) {
+    console.error("[agentflow] Could not add workflow reminder:", error);
+  }
+}
 
 /** Resolve symlinks before deciding whether an unregistered workflow is inside its root. */
 export async function contained(root: string, path: string): Promise<boolean> {
