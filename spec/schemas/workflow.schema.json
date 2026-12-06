@@ -22,7 +22,7 @@
       "type": "object",
       "description": "Mermaid class definitions to add or override, keyed by class name.",
       "propertyNames": { "$ref": "#/$defs/id" },
-      "additionalProperties": { "type": "string" }
+      "additionalProperties": { "type": "string", "pattern": "^[^\\r\\n;`]+$", "description": "One line, without semicolons or backticks." }
     },
     "steps": {
       "type": "object",
@@ -73,7 +73,7 @@
         },
         "style": {
           "$ref": "#/$defs/id",
-          "description": "Mermaid class name overriding the default step style."
+          "description": "Mermaid class name overriding the default step style; must be built in or defined in styles."
         },
         "verify": {
           "type": "string",

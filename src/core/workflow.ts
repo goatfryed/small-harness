@@ -1,5 +1,15 @@
 import { createHash } from "node:crypto";
 
+export const STYLES: Record<string, string> = {
+  current_agent: "fill:#30243B,stroke:#A78BCA,stroke-width:2px",
+  subagent_process: "fill:#1E2D3C,stroke:#6495C4,stroke-width:4px,stroke-dasharray:7 4",
+  subagent_utility: "fill:#1B3029,stroke:#2D936C",
+  approval_gate: "fill:#352719,stroke:#FF850A,stroke-width:2px",
+  developer_approval_gate: "fill:#301B22,stroke:#B83A48",
+  handoff_agent_flow: "fill:#301B22,stroke:#B83A48,stroke-width:4px,stroke-dasharray:7 4",
+  state: "fill:#1A1A1A,stroke:#777D89",
+};
+
 export interface Workflow {
   name: string;
   /** Short hash of the YAML source; tells a run whether its workflow changed. */
@@ -72,7 +82,12 @@ export function parseWorkflow(source: string): Workflow {
     description: text(data.description, "description"),
     instructions: text(data.instructions, "instructions"),
     styles: data.styles == null ? undefined : Object.fromEntries(
-      Object.entries(record(data.styles, "styles")).map(([id, value]) => [id, required(text(value, `styles.${id}`), `styles.${id}`)]),
+      Object.entries(record(data.styles, "styles")).map(([id, value]) => {
+        if (typeof value === "string" && /[\r\n;`]/.test(value)) {
+          throw new WorkflowError(`styles.${id}: must be one line without semicolons or backticks`);
+        }
+        return [id, required(text(value, `styles.${id}`), `styles.${id}`)];
+      }),
     ),
     steps: Object.entries(record(data.steps ?? {}, "steps")).map(([id, value]) => parseStep(id, value)),
   };
@@ -140,6 +155,9 @@ function validate(workflow: Workflow): void {
     if (!ID.test(id)) throw new WorkflowError(`invalid id "${id}": use letters, digits, "_" or "-"`);
   }
   for (const step of workflow.steps) {
+    if (step.style && !Object.hasOwn(STYLES, step.style) && !Object.hasOwn(workflow.styles ?? {}, step.style)) {
+      throw new WorkflowError(`steps.${step.id}.style: unknown style "${step.style}"`);
+    }
     for (const transition of step.transitions) {
       if (!stepIds.has(transition.to)) {
         throw new WorkflowError(`steps.${step.id}.transitions.${transition.id}: no step "${transition.to}"`);

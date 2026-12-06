@@ -77,6 +77,7 @@ Delegation may name an `agent`, `model`, and `prompt_template`.
 `agent: developer` marks a developer approval or decision.
 The plain-text template may contain placeholders such as `{name}`; they are not interpolated.
 Step `style` and workflow `styles` only affect exported Mermaid diagrams.
+Style names must be built in or defined in `styles`, and definitions must be single-line text without semicolons or backticks.
 
 ## Gates
 

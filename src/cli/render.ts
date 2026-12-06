@@ -1,4 +1,4 @@
-import { ordered, workflowHash, type Step, type Transition, type Workflow } from "../core/index.ts";
+import { ordered, workflowHash, STYLES, type Step, type Transition, type Workflow } from "../core/index.ts";
 
 /** Renders agent instructions for a workflow. `source` is the YAML text, used for the generator hash. */
 export function renderMarkdown(workflow: Workflow, source: string): string {
@@ -56,16 +56,6 @@ function howToFollow(workflow: Workflow): string {
   }
   return lines.join("\n");
 }
-
-const STYLES: Record<string, string> = {
-  current_agent: "fill:#30243B,stroke:#A78BCA,stroke-width:2px",
-  subagent_process: "fill:#1E2D3C,stroke:#6495C4,stroke-width:4px,stroke-dasharray:7 4",
-  subagent_utility: "fill:#1B3029,stroke:#2D936C",
-  approval_gate: "fill:#352719,stroke:#FF850A,stroke-width:2px",
-  developer_approval_gate: "fill:#301B22,stroke:#B83A48",
-  handoff_agent_flow: "fill:#301B22,stroke:#B83A48,stroke-width:4px,stroke-dasharray:7 4",
-  state: "fill:#1A1A1A,stroke:#777D89",
-};
 
 function mermaid(workflow: Workflow): string {
   // Node ids by position: collision-free, and never a Mermaid keyword such as `end`.

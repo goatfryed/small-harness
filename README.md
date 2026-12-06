@@ -76,6 +76,7 @@ Use `agent: developer` to mark a developer approval or decision.
 Delegation prompt templates are plain text; placeholders such as `{name}` are not interpolated.
 Diagram defaults distinguish current-agent work, delegated work, developer decisions, and entry/final states.
 Use `style` and `styles` to select and define Mermaid classes.
+Styles must be built in or defined in `styles`; definitions must be single-line text without semicolons or backticks.
 The JSON Schema is strict: `agentflow validate` and editors report unknown keys, such as typos or renamed keys.
 The parser behind `agentflow export` and the plugin ignores them, so drafts with new keys still render.
 The converter only rejects input it cannot turn into working output:

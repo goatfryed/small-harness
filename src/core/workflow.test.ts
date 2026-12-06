@@ -36,3 +36,14 @@ test("parses markers, step text, and transition shorthands", () => {
   ]);
   expect(done).toMatchObject({ entry: undefined, final: true });
 });
+
+test("validates Mermaid style definitions and references", () => {
+  for (const value of ['"fill:red;stroke:blue"', '"fill:`red`"', '"fill:red\\nstroke:blue"']) {
+    expect(() => parseWorkflow(`name: Test\nstyles:\n  custom: ${value}\n`)).toThrow("styles.custom");
+  }
+  for (const name of ["constructor", "missing"]) {
+    expect(() => parseWorkflow(`name: Test\nsteps:\n  start:\n    style: ${name}\n`)).toThrow("unknown style");
+  }
+  expect(parseWorkflow("name: Test\nstyles:\n  constructor: fill:red\nsteps:\n  start:\n    style: constructor\n").steps[0]?.style).toBe("constructor");
+  expect(parseWorkflow("name: Test\nsteps:\n  start:\n    style: state\n").steps[0]?.style).toBe("state");
+});
