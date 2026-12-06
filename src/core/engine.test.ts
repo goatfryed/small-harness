@@ -59,12 +59,6 @@ test("runs a workflow from its entry step to a final step", async () => {
   ]);
 });
 
-test("accepts a full workflow reference", async () => {
-  expect(await engine().start("s", "@agentflow:workflow:review-loop")).toMatchObject({
-    workflow: { id: "review-loop" },
-  });
-});
-
 test("returns delegation guidance in step information", async () => {
   const delegated = parseWorkflow("name: Delegate\nsteps:\n  ask:\n    entry: true\n    delegation:\n      agent: developer\n      prompt_template: 'Review {item}.'\n");
   const flow = new Engine({ get: async () => undefined, set: async () => {} }, async () => delegated);

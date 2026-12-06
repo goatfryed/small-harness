@@ -119,7 +119,6 @@ export class Engine {
 
   start(session: string, workflowId: string, stepId?: string): Promise<StepContext> {
     return this.serial(session, async () => {
-      workflowId = workflowId.replace(/^@agentflow:workflow:/, "");
       const existing = await this.run(session);
       if (existing && !existing.settled && !existing.escalated) {
         throw new FlowError(
