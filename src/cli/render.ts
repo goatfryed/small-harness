@@ -80,9 +80,7 @@ function stepSection(step: Step, workflow: Workflow): string {
   if (step.verify) {
     const when = step.transitions.some((t) => t.requireStepVerified)
       ? "Check before taking a transition that requires it:"
-      : step.final
-        ? "For whoever receives the outcome to check:"
-        : "Done criteria for this step:";
+      : "Done criteria for this step:";
     parts.push("#### Verify", when, step.verify);
   }
   const only = step.transitions.length === 1;

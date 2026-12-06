@@ -93,8 +93,7 @@ A workflow has no other step states: the run is in exactly one step, and it is s
   choose a different transition only if the facts behind the choice have changed.
   This keeps a failed gate from turning into a search for an ungated route.
   A rejected call does not change the run or the history.
-- A final step's `verify` gates only transitions that require it.
-  Without such transitions, it is advisory for whoever receives the outcome;
+- A final step's `verify` gates only transitions that require it;
   to gate an outcome, put `verify` on the transitions into the final step.
 - The tools do not judge the agent's check; they record it, with an optional `evidenceAbstract`.
   The abstract is one or two sentences naming the evidence, kept for later investigation alongside the agent's turns;

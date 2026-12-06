@@ -50,7 +50,7 @@
     },
     "verify": {
       "type": "string",
-      "description": "Done criteria, gating the transitions marked requireStepVerified. On a final step without such transitions, advisory for whoever receives the outcome."
+      "description": "Done criteria for the step."
     },
     "final": {
       "type": "boolean",

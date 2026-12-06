@@ -54,7 +54,6 @@ export interface Step {
   collaboration?: Collaborator[];
   /**
    * Done criteria: gate for transitions that require it, by default the default transition.
-   * On a final step without such transitions, advisory for whoever receives the outcome.
    */
   verify?: string;
   transitions: Transition[];
