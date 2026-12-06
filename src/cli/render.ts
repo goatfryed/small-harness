@@ -103,7 +103,7 @@ function stepSection(step: Step, workflow: Workflow): string {
   if (step.collaboration?.length) {
     parts.push("#### Collaboration");
     for (const collaborator of step.collaboration) {
-      parts.push(`- \`${collaborator.name}\` (${collaborator.role ? `${collaborator.role}, ` : ""}${collaborator.class})${collaborator.agent ? `, agent: \`${collaborator.agent}\`` : ""}${collaborator.model ? `, model: \`${collaborator.model}\`` : ""}`);
+      parts.push(`- \`${collaborator.name}\` (${collaborator.role && collaborator.role !== collaborator.class ? `${collaborator.role}, ` : ""}${collaborator.class})${collaborator.agent && collaborator.agent !== collaborator.name ? `, agent: \`${collaborator.agent}\`` : ""}${collaborator.model ? `, model: \`${collaborator.model}\`` : ""}`);
       if (collaborator.prompt) {
         const fence = "`".repeat(Math.max(3, ...[...collaborator.prompt.matchAll(/`+/g)].map((match) => match[0].length + 1)));
         parts.push(`${fence}\n${collaborator.prompt}\n${fence}`);

@@ -23,7 +23,7 @@ test("CLI discovers the nearest catalog for nested workflows and warns without f
     const exported = Bun.spawn(["bun", cli, "export", path], { stdout: "pipe", stderr: "pipe" });
     expect(await exported.exited).toBe(0);
     const markdown = await Bun.file(join(nested, "workflow.md")).text();
-    expect(markdown).toContain("`team/worker` (subagent, subagent), agent: `team/worker`");
+    expect(markdown).toContain("`team/worker` (subagent)");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

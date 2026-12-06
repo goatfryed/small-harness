@@ -33,8 +33,27 @@ test("renders transitions as conditional instructions", () => {
 test("renders collaboration without interpolating the prompt", () => {
   const source = "name: Collaboration\nsteps:\n  approve:\n    collaboration:\n      - name: worker\n        role: subagent\n        agent: worker-id\n        model: example/model\n        prompt: 'Review {artifact}.'\n";
   const markdown = renderMarkdown(parseWorkflow(source), source);
-  expect(markdown).toContain("#### Collaboration\n\n- `worker` (subagent, subagent), agent: `worker-id`, model: `example/model`");
+  expect(markdown).toContain("#### Collaboration\n\n- `worker` (subagent), agent: `worker-id`, model: `example/model`");
   expect(markdown).toContain("```\nReview {artifact}.\n```");
+});
+
+test("renders collaborator role and class without repetition", () => {
+  const source = `name: Collaboration
+steps:
+  start:
+    collaboration:
+      - coding/programmer
+      - {name: "@probe", role: subagent}
+      - "@developer"
+      - {name: "@worker", role: subagent, agent: coding/change-worker}
+      - {name: "@reviewer", role: subagent, class: co_work}
+`;
+  const markdown = renderMarkdown(parseWorkflow(source, { agents: new Set(["coding/programmer"]) }), source);
+  expect(markdown).toContain("- `coding/programmer` (subagent)\n");
+  expect(markdown).toContain("- `@probe` (subagent)\n");
+  expect(markdown).toContain("- `@developer` (human_loop)\n");
+  expect(markdown).toContain("- `@worker` (subagent), agent: `coding/change-worker`\n");
+  expect(markdown).toContain("- `@reviewer` (subagent, co_work)\n");
 });
 
 test("uses priority and final styles, with overrides only when used", () => {
