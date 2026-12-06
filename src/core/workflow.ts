@@ -21,6 +21,7 @@ export interface Step {
   summary?: string;
   /** Full instructions; shown on the first visit and on request. */
   instructions?: string;
+  delegation?: { agent?: string; model?: string; prompt_template?: string };
   /**
    * Done criteria: gate for transitions that require it, by default the default transition; may be repeated for confirmation.
    * On a final step without such transitions, advisory for whoever receives the outcome.
@@ -84,10 +85,21 @@ function parseStep(id: string, value: unknown): Step {
     final: flag(data.final, `${path}.final`),
     summary: text(data.summary, `${path}.summary`),
     instructions: text(data.instructions, `${path}.instructions`),
+    delegation: parseDelegation(data.delegation, `${path}.delegation`),
     verify: text(data.verify, `${path}.verify`),
     transitions: Object.entries(record(data.transitions ?? {}, `${path}.transitions`)).map(([key, value]) =>
       parseTransition(key, value, `${path}.transitions.${key}`),
     ),
+  };
+}
+
+function parseDelegation(value: unknown, path: string): Step["delegation"] {
+  if (value == null) return undefined;
+  const data = record(value, path);
+  return {
+    agent: text(data.agent, `${path}.agent`),
+    model: text(data.model, `${path}.model`),
+    prompt_template: text(data.prompt_template, `${path}.prompt_template`),
   };
 }
 

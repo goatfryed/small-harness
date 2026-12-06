@@ -96,6 +96,16 @@ function stepSection(step: Step, workflow: Workflow): string {
   const parts = [`### ${step.label} (\`${step.id}\`)`];
   if (step.summary) parts.push(step.summary);
   if (step.final) parts.push(`This is a **final** step: entering it settles the workflow with outcome \`${step.id}\`.`);
+  if (step.delegation) {
+    const { agent, model, prompt_template } = step.delegation;
+    parts.push("#### Delegate");
+    if (agent) parts.push(`Agent: \`${agent}\`.`);
+    if (model) parts.push(`Model: \`${model}\`.`);
+    if (prompt_template) {
+      const fence = "`".repeat(Math.max(3, ...[...prompt_template.matchAll(/`+/g)].map((match) => match[0].length + 1)));
+      parts.push("Prompt template:", `${fence}\n${prompt_template}\n${fence}`);
+    }
+  }
   if (step.instructions) parts.push("#### Instructions", step.instructions);
   if (step.verify) {
     const when = step.transitions.some((t) => t.requireStepVerified)

@@ -65,6 +65,14 @@ test("accepts a full workflow reference", async () => {
   });
 });
 
+test("returns delegation guidance in step information", async () => {
+  const delegated = parseWorkflow("name: Delegate\nsteps:\n  ask:\n    entry: true\n    delegation:\n      agent: developer\n      prompt_template: 'Review {item}.'\n");
+  const flow = new Engine({ get: async () => undefined, set: async () => {} }, async () => delegated);
+  expect((await flow.start("s", "delegate")).step.delegation).toMatchObject({
+    agent: "developer", prompt_template: "Review {item}.",
+  });
+});
+
 test("gives instructions only on the first visit, and on request", async () => {
   const flow = engine();
   await flow.start("s1", "review-loop");

@@ -55,6 +55,16 @@
           "type": "string",
           "description": "Full instructions for the step. Shown on the first visit and on request."
         },
+        "delegation": {
+          "type": "object",
+          "description": "Informative delegation guidance; no dispatch is performed. Agent developer marks a developer decision or approval.",
+          "additionalProperties": false,
+          "properties": {
+            "agent": { "type": "string" },
+            "model": { "type": "string" },
+            "prompt_template": { "type": "string", "description": "Plain text; placeholders such as {name} are not interpolated." }
+          }
+        },
         "verify": {
           "type": "string",
           "description": "Done criteria. Gates the transitions that require it, by default the default transition, and may be repeated for confirmation. On a final step without such transitions, advisory for whoever receives the outcome."

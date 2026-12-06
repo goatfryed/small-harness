@@ -15,6 +15,15 @@
       "type": "string",
       "description": "The gist of the step. Always included."
     },
+    "delegation": {
+      "type": "object",
+      "description": "Informative delegation guidance; the engine does not dispatch or interpolate placeholders.",
+      "properties": {
+        "agent": { "type": "string" },
+        "model": { "type": "string" },
+        "prompt_template": { "type": "string" }
+      }
+    },
     "instructions": {
       "type": "string",
       "description": "Full instructions. Included on the first visit of a step and from workflow_current; never for a step the run is not in."

@@ -57,6 +57,7 @@ and [dicey-dungeon](spec/examples/dicey-dungeon/workflow.yaml), with conditional
 | `steps.<id>.final` | The workflow ends after this step; the step id is the outcome. |
 | `steps.<id>.summary` | The gist of what the step does. |
 | `steps.<id>.instructions` | Full instructions for the step. |
+| `steps.<id>.delegation` | Informative `agent`, `model`, and `prompt_template` guidance; the engine does not dispatch. |
 | `steps.<id>.verify` | Done criteria: checks that must hold before taking a transition that requires them; see `require-step-verified`. |
 | `steps.<id>.transitions.<transition>` | Where to go next. A plain value is the target step; `to` defaults to the transition's id. |
 | `…transitions.<transition>.when` | When to take the transition, written to complete "if …". A transition without `when` is the default. |
@@ -69,6 +70,8 @@ If a `verify` check fails, the agent stays in the step and fixes the gap or repo
 Conditional transitions are deliberate deviations, so by default the step's `verify` does not block them.
 
 Text fields are plain text; use YAML multiline (`|`) for several lines.
+Use `agent: developer` to mark a developer approval or decision.
+Delegation prompt templates are plain text; placeholders such as `{name}` are not interpolated.
 The JSON Schema is strict: `agentflow validate` and editors report unknown keys, such as typos or renamed keys.
 The parser behind `agentflow export` and the plugin ignores them, so drafts with new keys still render.
 The converter only rejects input it cannot turn into working output:
