@@ -1,4 +1,5 @@
-import { ordered, workflowHash, STYLES, type Step, type Transition, type Workflow } from "../core/index.ts";
+import { ordered, workflowHash, type Step, type Transition, type Workflow } from "../core/index.ts";
+import { mermaid } from "../core/mermaid.ts";
 
 /** Renders agent instructions for a workflow. `source` is the YAML text, used for the generator hash. */
 export function renderMarkdown(workflow: Workflow, source: string): string {
@@ -8,7 +9,7 @@ export function renderMarkdown(workflow: Workflow, source: string): string {
     "<!-- Generated from workflow.yaml. Edit the YAML and regenerate instead of editing this file. -->",
     howToFollow(workflow),
     ...(workflow.instructions ? ["## Workflow instructions", "These apply to every step.", workflow.instructions] : []),
-    mermaid(workflow),
+    `\`\`\`mermaid\n${mermaid(workflow)}\n\`\`\``,
     "## Steps",
     ...workflow.steps.map((step) => stepSection(step, workflow)),
   ];
@@ -57,45 +58,6 @@ function howToFollow(workflow: Workflow): string {
   return lines.join("\n");
 }
 
-function mermaid(workflow: Workflow): string {
-  // Node ids by position: collision-free, and never a Mermaid keyword such as `end`.
-  const index = new Map(workflow.steps.map((step, position) => [step.id, position]));
-  const node = (id: string) => `step${index.get(id)}`;
-  const entries = workflow.steps.filter((step) => step.entry);
-  const priority = ["autonomous", "subagent", "co_work", "human_loop"];
-  const stepStyle = (step: Step) => priority[Math.max(0, ...(step.collaboration ?? []).map((c) => priority.indexOf(c.class)))]!;
-  const used = new Set([...workflow.steps.map(stepStyle), ...(workflow.steps.some((step) => step.final) ? ["final"] : []), ...(entries.length ? ["entry"] : [])]);
-  const styles = { ...STYLES, ...workflow.styles };
-  const nodes = [
-    ...entries.map((step) => `    entry${index.get(step.id)}(["${label(step.entry?.label ?? "start")}"]):::entry`),
-    ...workflow.steps.map((step) => `    ${node(step.id)}${step.final ? `(["${label(step.label)}"])` : `("${label(step.label)}")`}`),
-  ];
-  const edges = [
-    ...entries.map((step) => `    entry${index.get(step.id)} --> ${node(step.id)}`),
-    ...workflow.steps.flatMap((step) =>
-      ordered(step.transitions).map(
-        (transition) => `    ${node(step.id)} -->|"${label(transition.id)}"| ${node(transition.to)}`,
-      ),
-    ),
-  ];
-  return [
-    "```mermaid",
-    "---",
-    "config:",
-    "    layout: elk",
-    "---",
-    "flowchart TB",
-    ...nodes,
-    "",
-    ...workflow.steps.flatMap((step) => [`    class ${node(step.id)} ${stepStyle(step)}`, ...(step.final ? [`    class ${node(step.id)} final`] : [])]),
-    "",
-    ...edges,
-    "",
-    ...[...priority, "final", "entry"].filter((name) => used.has(name)).map((name) => `    classDef ${name} ${styles[name]}`),
-    "```",
-  ].join("\n");
-}
-
 function stepSection(step: Step, workflow: Workflow): string {
   const parts = [`### ${step.label} (\`${step.id}\`)`];
   if (step.summary) parts.push(step.summary);
@@ -141,11 +103,6 @@ function transitionItem(transition: Transition, step: Step, workflow: Workflow, 
 function stepRef(id: string, workflow: Workflow): string {
   const step = workflow.steps.find((candidate) => candidate.id === id);
   return `**${step?.label ?? id}** (\`${id}\`)`;
-}
-
-/** Text for a quoted Mermaid label: one line, with quotes escaped. */
-function label(value: string): string {
-  return value.replace(/\s*\n\s*/g, " ").replaceAll('"', "#quot;");
 }
 
 /** Always quoted, so names such as "true" or "123" stay strings. */

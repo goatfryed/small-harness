@@ -61,6 +61,57 @@ test("runs a workflow from its entry step to a final step", async () => {
   ]);
 });
 
+test("prints the current step and last ten numbered entries across loops", async () => {
+  let version = parseWorkflow(`
+name: Loop
+steps:
+  a:
+    entry: true
+    transitions: {next: b}
+  b:
+    collaboration: [{name: worker, role: subagent}]
+    transitions: {next: a, finish: done}
+  done:
+    final: true
+`);
+  const data = new Map<string, string>();
+  const flow = new Engine({
+    get: async (key) => data.has(key) ? JSON.parse(data.get(key)!) : undefined,
+    set: async (key, value) => { data.set(key, JSON.stringify(value)); },
+  }, async () => version);
+  await expect(flow.print("missing")).rejects.toThrow("No workflow is running");
+  await flow.start("s", "loop");
+  expect(await flow.print("s")).toContain('step0("a<br>1")');
+  await flow.escalate("s", "Blocked.");
+  expect(await flow.print("s")).toContain('step0("a<br>1")');
+  for (let i = 0; i < 10; i++) await flow.transition("s", { transition: "next" });
+  version = parseWorkflow(`
+name: Changed
+steps:
+  a:
+    entry: true
+    transitions: {next: b}
+  b:
+    collaboration: [{name: worker, role: subagent}]
+    transitions: {next: a, finish: done}
+  done:
+    final: true
+`);
+  await flow.history("s");
+  await flow.transition("s", { transition: "next" });
+  const diagram = await flow.print("s");
+  expect(diagram).toContain('step0("a<br>3,5,7,9,11")');
+  expect(diagram).toContain('step1("b<br>4,6,8,10,12")');
+  expect(diagram).toContain("class step1 subagent\n    class step1 current");
+  expect(diagram).toContain("classDef current fill:#30243B,stroke:#A78BCA,stroke-width:2px");
+  expect(diagram).not.toContain("<br>1,");
+  await flow.transition("s", { transition: "finish" });
+  const settled = await flow.print("s");
+  expect(settled).toContain('step2(["done<br>13"])');
+  expect(settled).toContain("class step2 autonomous\n    class step2 current\n    class step2 final");
+  expect(settled.indexOf("classDef current")).toBeLessThan(settled.indexOf("classDef final"));
+});
+
 test("returns resolved collaboration in step information", async () => {
   const delegated = parseWorkflow("name: Delegate\nsteps:\n  ask:\n    entry: true\n    collaboration:\n      - name: '@developer'\n        prompt: 'Review {item}.'\n");
   const flow = new Engine({ get: async () => undefined, set: async () => {} }, async () => delegated);

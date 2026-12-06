@@ -1,7 +1,7 @@
 import { join, relative, resolve, sep } from "node:path";
 import { realpath } from "node:fs/promises";
 import { Plugin } from "@opencode/plugin";
-import { duplicateCollaborators, Engine, FlowError, parseWorkflow, WorkflowError } from "../core/index.ts";
+import { duplicateCollaborators, Engine, FlowError, NoRunError, parseWorkflow, WorkflowError } from "../core/index.ts";
 import { resolveAgents } from "./collaboration.ts";
 import startSpec from "../../spec/schemas/tools/workflow_start.json";
 import currentSpec from "../../spec/schemas/tools/workflow_current.json";
@@ -64,6 +64,23 @@ export default Plugin.define({
 
     await ctx.session.hook("context", async (context) => {
       await addReminder(engine, context);
+    });
+
+    await ctx.command.transform((editor) => {
+      editor.add({
+        name: "flow-print",
+        description: "Show this session's workflow diagram.",
+        execute: async ({ sessionID }) => {
+          let text: string;
+          try {
+            text = `\`\`\`mermaid\n${await engine.print(sessionID)}\n\`\`\``;
+          } catch (error) {
+            if (!(error instanceof NoRunError)) throw error;
+            text = "No workflow run in this session.";
+          }
+          await ctx.session.synthetic({ sessionID, text, resume: false });
+        },
+      });
     });
 
     await ctx.tool.transform((editor) => {

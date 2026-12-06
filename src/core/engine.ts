@@ -1,4 +1,5 @@
 import { ordered, type Step, type Transition, type Workflow } from "./workflow.ts";
+import { mermaid } from "./mermaid.ts";
 
 /** Key-value storage for runs; `ctx.storage` in OpenCode. */
 export interface Store {
@@ -74,6 +75,7 @@ export interface TransitionInfo {
 
 /** A call the agent can correct; its message says how. */
 export class FlowError extends Error {}
+export class NoRunError extends FlowError {}
 
 export interface EngineOptions {
   /** A workflow tool's name as the agent sees it, such as `agentflow_workflow_current`. Defaults to the short name. */
@@ -169,6 +171,24 @@ export class Engine {
         ? reachable(workflow, find(workflow, options.from), options.lookahead ?? 0)
         : workflow.steps;
       return steps.map((step) => info(step, run, false, this.rereadHint));
+    });
+  }
+
+  /** Show the workflow and the last ten numbered step entries. */
+  async print(session: string): Promise<string> {
+    return this.serial(session, async () => {
+      const run = await this.active(session);
+      const workflow = await this.load(run.workflow);
+      find(workflow, run.current);
+      const transitions = run.history.filter((entry) => entry.type === "transition");
+      const entered = [transitions[0]?.from ?? run.current, ...transitions.map((entry) => entry.to)];
+      const recent = new Map<string, number[]>();
+      for (let i = Math.max(0, entered.length - 10); i < entered.length; i++) {
+        const id = entered[i]!;
+        if (!recent.has(id)) recent.set(id, []);
+        recent.get(id)!.push(i + 1);
+      }
+      return mermaid(workflow, { current: run.current, visits: recent });
     });
   }
 
@@ -290,7 +310,7 @@ export class Engine {
 
   private async active(session: string): Promise<Run> {
     const run = await this.run(session);
-    if (!run) throw new FlowError("No workflow is running in this session; start one with `workflow_start`.");
+    if (!run) throw new NoRunError("No workflow is running in this session; start one with `workflow_start`.");
     return run;
   }
 }

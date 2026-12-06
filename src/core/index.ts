@@ -2,6 +2,7 @@ export { parseWorkflow, ordered, duplicateCollaborators, workflowHash, STYLES, W
 export {
   Engine,
   FlowError,
+  NoRunError,
   type HistoryEntry,
   type Loader,
   type Run,
