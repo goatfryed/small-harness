@@ -20,6 +20,25 @@ type Ticket = {
   blockedBy: (Relation & { status: string })[];
 };
 
+function title(body: string): string | null {
+  let fence: string | undefined;
+  for (const line of body.split(/\r?\n/)) {
+    if (fence) {
+      const closing = /^ {0,3}(`+|~+)[ \t]*$/.exec(line)?.[1];
+      if (closing && closing[0] === fence[0] && closing.length >= fence.length) fence = undefined;
+      continue;
+    }
+    const opening = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (opening && (opening[1]![0] !== "`" || !opening[2]!.includes("`"))) {
+      fence = opening[1];
+      continue;
+    }
+    const heading = /^#[ \t]+(.+?)[ \t]*#*[ \t]*$/.exec(line);
+    if (heading) return heading[1]!;
+  }
+  return null;
+}
+
 async function configuration(cwd: string): Promise<Bun.Glob[]> {
   const names = [".tiny-tickets.yaml", "tiny-tickets.config.yaml", ".config/tiny-tickets.yaml"];
   const exists = await Promise.all(names.map((name) => Bun.file(join(cwd, name)).exists()));
@@ -48,7 +67,7 @@ function summary(path: string, text: string): Ticket {
   const key = path.slice(0, -3);
   return {
     key, wikilink: `[[${key}]]`, path,
-    title: /^#[ \t]+(.+?)[ \t]*#*[ \t]*\r?$/m.exec(match[2]!)?.[1] ?? null,
+    title: title(match[2]!),
     type: data.type, status: data.status, assignee: (data.assignee as string | null | undefined) ?? null,
     dependencies: relations(data.dependencies), dependents: [],
     blocks: relations(data.blocks), blockedBy: [],
@@ -130,7 +149,7 @@ async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<T
     }
     directory = resolved;
   }
-  const text = `---\n${Bun.YAML.stringify({ type: params.type, status: params.status })}\n---\n${params.body}`;
+  const text = `---\n${Bun.YAML.stringify({ type: params.type, status: params.status }, null, 2)}\n---\n${params.body}`;
   const file = await open(resolve(directory, parts.at(-1)!), "wx");
   try { await file.writeFile(text); } finally { await file.close(); }
   const all = await tickets(cwd, paths);

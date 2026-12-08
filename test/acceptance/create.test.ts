@@ -19,6 +19,21 @@ describe("create", () => {
     expect(written.trim()).toBe(body.trim());
   });
 
+  test("writes readable block-style frontmatter", async () => {
+    const cwd = await board();
+
+    await callTool("create", { ...base, key: "docs/work/tasks/x" }, { cwd });
+
+    expect(await read(cwd, "docs/work/tasks/x.tt.md")).toStartWith("---\ntype: change\nstatus: refined\n---\n");
+  });
+
+  test("quotes YAML-sensitive type and status values", async () => {
+    const cwd = await board();
+    await callTool("create", { ...base, type: "yes: no", status: "null", key: "docs/work/tasks/x" }, { cwd });
+    const { frontmatter } = parseTicket(await read(cwd, "docs/work/tasks/x.tt.md"));
+    expect(frontmatter).toMatchObject({ type: "yes: no", status: "null" });
+  });
+
   test("creates missing folders", async () => {
     const cwd = await board();
 

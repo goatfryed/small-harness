@@ -71,6 +71,20 @@ describe("query", () => {
     expect((await one(ADR)).title).toBeNull();
   });
 
+  test.each([
+    ["backticks", "```md\n# Fake\n```\n# Real\n", "Real"],
+    ["tildes", "~~~md\n# Fake\n~~~\n# Real\n", "Real"],
+    ["longer fences", "````md\n```\n# Fake\n````\n# Real\n", "Real"],
+    ["unclosed fence", "~~~\n# Fake\n", null],
+  ])("ignores headings inside %s", async (_, body, title) => {
+    const cwd = await workspace({
+      ".tiny-tickets.yaml": config(["docs/**"]),
+      "docs/one.tt.md": ticket("type: change\nstatus: open", body),
+    });
+    const result = await callTool("query", {}, { cwd });
+    expect(result.tickets[0].title).toBe(title);
+  });
+
   test("derives dependents and blockedBy from the other tickets", async () => {
     expect(await one(FILE_MODEL)).toMatchObject({
       dependencies: [{ key: API_DRAFT }],
