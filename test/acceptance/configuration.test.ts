@@ -3,7 +3,7 @@ import { callTool, config, keys, ticket, toolError, workspace } from "./harness.
 
 const one = ticket("type: change\nstatus: open", "# One\n");
 
-describe.todo("configuration", () => {
+describe("configuration", () => {
   test.each([".tiny-tickets.yaml", "tiny-tickets.config.yaml", ".config/tiny-tickets.yaml"])(
     "is read from %s in the working directory",
     async (name) => {
