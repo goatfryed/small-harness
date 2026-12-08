@@ -3,6 +3,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import Ajv2020 from "ajv/dist/2020.js";
 import { config, exists, workspace } from "./harness.ts";
 
 const repo = join(import.meta.dir, "../..");
@@ -26,7 +27,7 @@ function externalRefs(schema: unknown): string[] {
 const text = (result: Record<string, unknown>) =>
   (result.content as { type: string; text?: string }[]).find((c) => c.type === "text")?.text ?? "";
 
-describe.todo("tt mcp", () => {
+describe("tt mcp", () => {
   // Connected lazily: a failing hook would count as a failure even while the block is todo.
   let server: Promise<{ cwd: string; client: Client }> | undefined;
   const session = () =>
@@ -56,6 +57,25 @@ describe.todo("tt mcp", () => {
     for (const tool of tools) {
       expect(tool.outputSchema).toBeDefined();
       expect(externalRefs(tool.outputSchema)).toEqual([]);
+    }
+  });
+
+  test("published output schemas resolve and enforce relation definitions", async () => {
+    const { client } = await session();
+    const { tools } = await client.listTools();
+    const ticket = {
+      key: "docs/one.tt", wikilink: "[[docs/one.tt]]", path: "docs/one.tt.md",
+      title: null, type: "change", status: "open", assignee: null,
+      dependencies: [{ key: "docs/two.tt" }], dependents: [], blocks: [],
+      blockedBy: [{ key: "docs/two.tt", status: null }],
+    };
+    for (const tool of tools) {
+      if (!tool.outputSchema) throw new Error(`Missing output schema for ${tool.name}`);
+      const validate = new Ajv2020({ strict: false }).compile(tool.outputSchema);
+      const output = tool.name === "create" ? ticket : { tickets: [ticket] };
+      expect(validate(output)).toBe(true);
+      const invalid = { ...ticket, blockedBy: [{ key: "docs/two.tt" }] };
+      expect(validate(tool.name === "create" ? invalid : { tickets: [invalid] })).toBe(false);
     }
   });
 
@@ -93,7 +113,7 @@ describe.todo("tt mcp", () => {
   });
 });
 
-describe.todo("tt mcp without configuration", () => {
+describe("tt mcp without configuration", () => {
   test("starts, and reports the missing configuration as a tool error", async () => {
     const client = await connect(await workspace({}));
     try {
