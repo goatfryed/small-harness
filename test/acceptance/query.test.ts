@@ -156,7 +156,7 @@ describe("query", () => {
   });
 });
 
-describe.todo("query ref matching", () => {
+describe("query ref matching", () => {
   test("an ending matches the exact key and every ticket it is an ending of", async () => {
     const cwd = await workspace({
       ".tiny-tickets.yaml": config(["**"]),
@@ -168,7 +168,7 @@ describe.todo("query ref matching", () => {
   });
 });
 
-describe.todo("query reading", () => {
+describe("query reading", () => {
   const ok = "docs/ok.tt";
   let tolerant: string;
 
