@@ -1,0 +1,65 @@
+{
+  "name": "check",
+  "description": "Validate tickets: malformed frontmatter, types or statuses not in the configuration, links to missing or ambiguous tickets, dependency cycles, and blocks without a matching dependency. Without `ticket`, checks all tickets.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "ticket": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Check only these tickets: ticket refs or key globs, as in `query`."
+      }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "findings"
+    ],
+    "properties": {
+      "findings": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": [
+            "path",
+            "rule",
+            "severity",
+            "message"
+          ],
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "rule": {
+              "enum": [
+                "frontmatter",
+                "unknown-type",
+                "unknown-status",
+                "missing-link",
+                "ambiguous-link",
+                "cycle",
+                "block-without-dependency"
+              ]
+            },
+            "severity": {
+              "enum": [
+                "error",
+                "warning"
+              ],
+              "description": "`block-without-dependency` is a warning; the rest are errors."
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "additionalProperties": false
+  }
+}
