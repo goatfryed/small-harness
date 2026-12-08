@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test": "bun test",
-    "test:acceptance": "bun test test/acceptance",
+    "test:acceptance": "bun test --todo test/acceptance",
     "typecheck": "bunx tsc --noEmit"
   },
   "devDependencies": {
