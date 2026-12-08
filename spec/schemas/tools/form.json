@@ -1,0 +1,14 @@
+{
+  "name": "form",
+  "description": "Form a party around an objective. You become its lead and can add members with `join`. Fails if this session is already in a party.",
+  "inputSchema": {
+    "type": "object",
+    "required": ["name"],
+    "properties": {
+      "name": { "type": "string", "minLength": 1, "description": "Short party name, such as `agent-teams`." },
+      "objective": { "type": "string", "description": "What the party is formed for; free text or a reference such as an objective path." }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": { "$ref": "party.schema.json" }
+}

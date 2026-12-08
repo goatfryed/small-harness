@@ -1,0 +1,6 @@
+{
+  "name": "members",
+  "description": "Your party's members: the names to address them by, their agents and sessions, and whether each is idle, running, or blocked on a permission ask or question. Check it when a member has gone quiet.",
+  "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+  "outputSchema": { "$ref": "party.schema.json" }
+}

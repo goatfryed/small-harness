@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Party",
+  "type": "object",
+  "required": ["name", "members"],
+  "properties": {
+    "name": { "type": "string" },
+    "objective": { "type": "string", "description": "What the party is formed for; free text or a reference." },
+    "members": { "type": "array", "items": { "$ref": "member.schema.json" }, "description": "The lead first, then members in invitation order." }
+  },
+  "additionalProperties": false
+}
