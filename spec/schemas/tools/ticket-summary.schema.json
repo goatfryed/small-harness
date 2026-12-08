@@ -36,10 +36,16 @@
       "description": "Text of the first `#` heading in the body, or `null` if there is none."
     },
     "type": {
-      "type": "string"
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "status": {
-      "type": "string"
+      "type": [
+        "string",
+        "null"
+      ]
     },
     "assignee": {
       "type": [
@@ -49,7 +55,10 @@
       "description": "Who holds the ticket, or `null`. Any string; tiny-tickets does not validate identities."
     },
     "dependencies": {
-      "type": "array",
+      "type": [
+        "array",
+        "null"
+      ],
       "description": "Tickets this one depends on. A record; it does not block by itself.",
       "items": {
         "$ref": "#/$defs/relation"
@@ -63,7 +72,10 @@
       }
     },
     "blocks": {
-      "type": "array",
+      "type": [
+        "array",
+        "null"
+      ],
       "description": "Tickets this one actively blocks. Stored on this ticket.",
       "items": {
         "$ref": "#/$defs/relation"
@@ -84,7 +96,10 @@
             ],
             "properties": {
               "status": {
-                "type": "string"
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }

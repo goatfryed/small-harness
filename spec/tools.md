@@ -86,11 +86,11 @@ paths:
 
 - Tools take a **ticket ref**: a path, a key, a wikilink, or a key ending that tells the ticket apart,
   such as `adr-writing/change`. `.tt` and the brackets are optional, so `change`, `change.tt`, and `[[change.tt]]` are the same.
-  An exact key match wins over endings, so a ticket in the working directory itself stays addressable by its key.
 - Tools that change a ticket (`update`, `assign`, `link`) need a ref that resolves to exactly one ticket.
+  There, an exact key match wins over endings, so a ticket in the working directory itself stays addressable by its key.
   A ref that resolves to none or several is an error naming the candidates.
 - The `ticket` filter of `query` and `check` is generous: each entry matches every ticket it could mean,
-  or is a key glob when it contains `*`, `?`, or `[`.
+  including both an exact key and the tickets it is an ending of, or is a key glob when it contains `*`, `?`, or `[`.
 - Outputs and files always use the full forms: tools return `key`, `wikilink`, and `path`,
   and the core writes links to tickets as full wikilinks, never shortened.
   A stored link breaks only when its ticket moves; `check` reports links that point to no ticket.
@@ -103,6 +103,18 @@ paths:
 - Templates and writing instructions live in skills, not in tiny-tickets.
   The caller of `create` gets the body's structure from the skill for the ticket's type.
 - Ticket state is read from the files on every call; there is no database or cache to keep in sync.
+
+## Reading
+
+Tickets are edited by hand, so reading is tolerant; writing is strict and follows [ticket.schema.json](schemas/ticket.schema.json).
+
+- Every `*.tt.md` file matching `paths` is returned as a ticket, even if its frontmatter is missing or broken.
+  One broken ticket never fails a read of the others.
+- `type`, `status`, and `assignee` are `null` when missing or not a string.
+- `dependencies` and `blocks` are `[]` when missing, and `null` when present but not a list.
+  List entries that are not ticket wikilinks are ignored.
+- A file without frontmatter reads as all fields missing; unparseable YAML reads as all fields present but unreadable.
+- Fields are validated only where a process needs them, such as a write. `check` reports broken tickets.
 
 ## Body scopes
 
