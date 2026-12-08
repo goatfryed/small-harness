@@ -13,6 +13,7 @@
     "typecheck": "bunx tsc --noEmit"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/bun": "latest",
     "ajv": "^8.20.0"
   }
