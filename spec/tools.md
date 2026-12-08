@@ -6,7 +6,7 @@ Each tool is specified in [schemas/tools/](schemas/tools) in MCP tool shape: `na
 The shared shape is [TicketSummary](schemas/tools/ticket-summary.schema.json).
 This document describes the behavior the schemas cannot express.
 
-> **Status:** draft. The configuration file, including how the ticket root is set, is not specified yet.
+> **Status:** draft.
 
 ## Tools
 
@@ -30,26 +30,46 @@ Each tool returns the structured output its `outputSchema` describes and throws 
 so scripts can chain calls without parsing text. For example, create a ticket and link it in one run:
 
 ```js
-const t = await tools.ticket.create({ type: "change", key: "agent-teams/tiny-tickets/tasks/file-model/change", body });
+const t = await tools.ticket.create({ type: "change", key: "docs/work/agent-teams/tiny-tickets/tasks/file-model/change", status: "refined", body });
 await tools.ticket.link({ ticket: t.key, target: "api-draft", dependsOn: true, blockedBy: true });
 ```
+
+## Configuration
+
+- tiny-tickets reads one configuration file from the working directory, under one of these names:
+  `.tiny-tickets.yaml`, `tiny-tickets.config.yaml`, or `.config/tiny-tickets.yaml`.
+  Parent directories are not searched. Several of these files is an error naming them; none is an error.
+- Paths in the configuration, and all keys and paths in tools, are relative to the working directory,
+  also when the file is `.config/tiny-tickets.yaml`.
+- `paths`: globs of the ticket files tiny-tickets manages, such as `docs/work/**`.
+  Lookups only consider `*.tt.md` files matching them, and `create` rejects a key whose file would not match.
+
+```yaml
+# .tiny-tickets.yaml
+paths:
+  - docs/work/**
+```
+
+- Settings used by single tools, such as `statuses`, are described with those tools.
 
 ## Ticket files
 
 - A ticket is one Markdown file ending in `.tt.md`: frontmatter for what tiny-tickets manages,
   and a body written by people and agents.
   The suffix is how tiny-tickets finds tickets, and tells people and agents the frontmatter is managed.
-  Every `*.tt.md` file under the ticket root is a ticket; other files, such as notes beside it, are not.
+  Every `*.tt.md` file matching `paths` is a ticket; other files, such as notes beside it, are not.
 - Three forms name a ticket, each one step from the next:
 
-  | Form | Example, with the ticket root `docs/work` |
+  | Form | Example |
   | --- | --- |
-  | **key**: path relative to the ticket root, without `.md`; the ticket's identity | `adr-adoption/skill/adr-writing/change.tt` |
-  | **wikilink**: the key in brackets | `[[adr-adoption/skill/adr-writing/change.tt]]` |
-  | **path**: the file, relative to the project root | `docs/work/adr-adoption/skill/adr-writing/change.tt.md` |
+  | **key**: the file path relative to the working directory, without `.md`; the ticket's identity | `docs/work/adr-adoption/skill/adr-writing/change.tt` |
+  | **wikilink**: the key in brackets | `[[docs/work/adr-adoption/skill/adr-writing/change.tt]]` |
+  | **path**: the key with `.md` | `docs/work/adr-adoption/skill/adr-writing/change.tt.md` |
 
+  When an Obsidian vault is opened at the working directory, wikilinks are vault paths and resolve there too.
   tiny-tickets generates no IDs and adds nothing to a file name but `.tt.md`.
-- `create({ key })` writes `{key}.md` under the ticket root, creating folders as needed, and fails if the file exists.
+- `create({ key })` writes `{key}.md`, creating folders as needed, and fails if the file exists
+  or does not match `paths`.
   `.tt` is added to the key if missing, and the response returns the key as created.
   The key must be relative, without `.` or `..` segments; keys ending in `.md` are rejected.
 - The caller decides the layout: `tasks/api-draft` for a flat file,
@@ -59,14 +79,14 @@ await tools.ticket.link({ ticket: t.key, target: "api-draft", dependsOn: true, b
 - A ticket's title is the text of the first `#` heading in its body, returned as `title`; there is no title field.
   The caller of `create` writes it as part of the body.
 - The frontmatter fields tiny-tickets manages are specified in [ticket.schema.json](schemas/ticket.schema.json).
-  [examples/board](examples/board) shows both layouts: `api-draft.tt.md` blocks `file-model/change.tt.md`,
+  [examples/board](examples/board) shows both layouts, run from that folder: `api-draft.tt.md` blocks `file-model/change.tt.md`,
   which keeps its notes beside it.
 
 ## Keys and links
 
 - Tools take a **ticket ref**: a path, a key, a wikilink, or a key ending that tells the ticket apart,
   such as `adr-writing/change`. `.tt` and the brackets are optional, so `change`, `change.tt`, and `[[change.tt]]` are the same.
-  An exact key match wins over endings, so a ticket at the root stays addressable by its key.
+  An exact key match wins over endings, so a ticket in the working directory itself stays addressable by its key.
 - Tools that change a ticket (`update`, `assign`, `link`) need a ref that resolves to exactly one ticket.
   A ref that resolves to none or several is an error naming the candidates.
 - The `ticket` filter of `query` and `check` is generous: each entry matches every ticket it could mean,
@@ -129,10 +149,10 @@ Why a relation exists belongs in the body, not in the link.
 
 ```yaml
 dependencies:
-  - "[[agent-teams/tiny-tickets/tasks/implement-auth.tt]]"
-  - "[[agent-teams/tiny-tickets/tasks/api-draft.tt]]"
+  - "[[docs/work/agent-teams/tiny-tickets/tasks/implement-auth.tt]]"
+  - "[[docs/work/agent-teams/tiny-tickets/tasks/api-draft.tt]]"
 blocks:
-  - "[[agent-teams/party/tasks/file-model/change.tt]]"
+  - "[[docs/work/agent-teams/party/tasks/file-model/change.tt]]"
 ```
 
 `link` is always called from the dependent side, because a block without a dependency makes no sense.
