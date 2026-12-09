@@ -1,4 +1,4 @@
-import { mkdir, open, realpath } from "node:fs/promises";
+import { mkdir, open, realpath, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 export type ToolName = "query" | "update" | "assign" | "link" | "create" | "check";
@@ -39,16 +39,26 @@ function title(body: string): string | null {
   return null;
 }
 
-async function configuration(cwd: string): Promise<Bun.Glob[]> {
+type Config = { paths: Bun.Glob[]; statuses: Record<string, { "mmd-class": string[]; icon: string }>; types?: string[] };
+
+async function configuration(cwd: string): Promise<Config> {
   const names = [".tiny-ticket.yaml", "tiny-ticket.config.yaml", ".config/tiny-ticket.yaml"];
   const exists = await Promise.all(names.map((name) => Bun.file(join(cwd, name)).exists()));
   const found = names.filter((_, i) => exists[i]);
   if (found.length !== 1) throw new Error(found.length ? `Multiple configuration files: ${found.join(", ")}` : "No configuration file found");
-  const config = Bun.YAML.parse(await Bun.file(join(cwd, found[0]!)).text()) as { paths?: unknown } | null;
+  const config = Bun.YAML.parse(await Bun.file(join(cwd, found[0]!)).text()) as { paths?: unknown; statuses?: unknown; types?: unknown } | null;
   if (!config || !Array.isArray(config.paths) || !config.paths.every((p) => typeof p === "string")) {
     throw new Error("Configuration paths must be an array of globs");
   }
-  return config.paths.map((path) => new Bun.Glob(path));
+  const statuses = config.statuses ?? {};
+  if (!statuses || typeof statuses !== "object" || Array.isArray(statuses) ||
+      Object.values(statuses).some((value) => !value || typeof value !== "object" ||
+        !Array.isArray(value["mmd-class"]) || !value["mmd-class"].every((item: unknown) => typeof item === "string") ||
+        typeof value.icon !== "string")) throw new Error("Invalid statuses configuration");
+  if (config.types !== undefined && (!Array.isArray(config.types) || !config.types.every((type) => typeof type === "string"))) {
+    throw new Error("Invalid types configuration");
+  }
+  return { paths: config.paths.map((path) => new Bun.Glob(path)), statuses: statuses as Config["statuses"], types: config.types as string[] | undefined };
 }
 
 function summary(path: string, text: string): Ticket {
@@ -165,9 +175,119 @@ async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<T
   return all.find((ticket) => ticket.key === key) ?? summary(path, text);
 }
 
+type Finding = { path: string; rule: string; severity: "error" | "warning"; message: string };
+
+async function check(input: unknown, cwd: string, config: Config): Promise<{ findings: Finding[] }> {
+  const params = inputObject(input, ["ticket"]);
+  if (params.ticket !== undefined && (!Array.isArray(params.ticket) || !params.ticket.every((ref) => typeof ref === "string"))) throw new Error("Invalid ticket");
+  const refs = params.ticket as string[] | undefined;
+  const all = await tickets(cwd, config.paths);
+  const selected = all.filter((ticket) => !refs || refs.some((ref) => matchesRef(ticket.key, ref)));
+  const findings: Finding[] = [];
+  const add = (path: string, rule: string, message: string, severity: Finding["severity"] = "error") => findings.push({ path, rule, severity, message });
+  for (const ref of refs ?? []) if (!all.some((ticket) => matchesRef(ticket.key, ref))) add(ref, "missing-ticket", `No ticket matches ${ref}`);
+  const resolveLink = (key: string) => all.filter((ticket) => matchesRef(ticket.key, key));
+  for (const ticket of selected) {
+    const text = await Bun.file(join(cwd, ticket.path)).text();
+    const match = /^---\r?\n([\s\S]*?)^---(?:\r?\n|$)/m.exec(text);
+    const front = match?.index === 0 ? match : null;
+    let data: unknown;
+    try { data = front && Bun.YAML.parse(front[1]!); } catch { data = null; }
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      add(ticket.path, "frontmatter", "Missing or unreadable frontmatter");
+    } else {
+      const fields = data as Record<string, unknown>;
+      for (const field of ["type", "status"]) if (typeof fields[field] !== "string") add(ticket.path, "frontmatter", `${field} must be a string`);
+      for (const field of ["dependencies", "blocks"]) {
+        const value = fields[field];
+        if (value !== undefined && (!Array.isArray(value) || !value.every((item) => typeof item === "string" && /^\[\[[^\]]+\.tt\]\]$/.test(item)))) {
+          add(ticket.path, "frontmatter", `${field} must be a list of ticket wikilinks`);
+        }
+      }
+    }
+    if (ticket.status !== null && !Object.hasOwn(config.statuses, ticket.status)) add(ticket.path, "unknown-status", `Unknown status: ${ticket.status}`);
+    if (ticket.type !== null && config.types && !config.types.includes(ticket.type)) add(ticket.path, "unknown-type", `Unknown type: ${ticket.type}`);
+    for (const { key } of [...ticket.dependencies ?? [], ...ticket.blocks ?? []]) {
+      const matches = resolveLink(key);
+      if (!matches.length) add(ticket.path, "missing-link", `No ticket matches ${key}`);
+      else if (matches.length > 1) add(ticket.path, "ambiguous-link", `Ambiguous link ${key}: ${matches.map((t) => t.key).join(", ")}`);
+    }
+    for (const { key } of ticket.blocks ?? []) {
+      const matches = resolveLink(key);
+      if (matches.length === 1 && !matches[0]!.dependencies?.some((dep) => resolveLink(dep.key).includes(ticket))) {
+        add(ticket.path, "block-without-dependency", `${key} does not depend on ${ticket.key}`, "warning");
+      }
+    }
+    const visited = new Set<string>();
+    const reachesSelf = (current: Ticket): boolean => {
+      if (visited.has(current.key)) return false;
+      visited.add(current.key);
+      return (current.dependencies ?? []).some(({ key }) => {
+        const matches = resolveLink(key);
+        return matches.length === 1 && (matches[0] === ticket || reachesSelf(matches[0]!));
+      });
+    };
+    if (reachesSelf(ticket)) add(ticket.path, "cycle", "Ticket is part of a dependency cycle");
+  }
+  return { findings };
+}
+
+const classDefs = [
+  "idea fill:#ddd,stroke:#888", "ready fill:#bde0fe,stroke:#258", "in_progress fill:#ffd09a,stroke:#a60",
+  "failed fill:#f99,stroke:#a00", "done fill:#bde8bd,stroke:#282", "cancelled fill:#eee,stroke:#999,stroke-dasharray: 5 5,opacity:0.6",
+  "attention stroke:#e5b800,stroke-width:4px", "escalation stroke:#d22,stroke-width:4px", "confirmed stroke:#292,stroke-width:4px",
+];
+
+export async function exportTree(ref: string, options: ToolOptions): Promise<string> {
+  const config = await configuration(options.cwd);
+  const all = await tickets(options.cwd, config.paths);
+  const normalized = ref.replace(/^\[\[|\]\]$/g, "").replace(/\.md$/, "").replace(/\.tt$/, "") + ".tt";
+  const exact = all.find((ticket) => ticket.key === normalized);
+  const matches = exact ? [exact] : all.filter((ticket) => matchesRef(ticket.key, ref));
+  if (matches.length !== 1) throw new Error(`Root ${ref} matches ${matches.length ? matches.map((t) => t.key).join(", ") : "no tickets"}`);
+  const root = matches[0]!;
+  const output = root.path.replace(/\.tt\.md$/, ".tree.md");
+  const byKey = new Map(all.map((ticket) => [ticket.key, ticket]));
+  const id = (ticket: Ticket) => ticket.key.replace(/[^A-Za-z0-9_]/g, "_");
+  const status = (ticket: Ticket) => ticket.status !== null && Object.hasOwn(config.statuses, ticket.status) ? config.statuses[ticket.status] : undefined;
+  const icon = (ticket: Ticket) => status(ticket)?.icon ?? "❔";
+  const link = (ticket: Ticket) => relative(dirname(output), ticket.path).replaceAll("\\", "/");
+  const nodes = new Map<string, Ticket>();
+  const edges: string[] = [];
+  const list: string[] = [];
+  const visit = (ticket: Ticket, depth: number) => {
+    list.push(`${"  ".repeat(depth)}- ${icon(ticket)} [${ticket.title ?? ticket.key}](${link(ticket)})`);
+    if (nodes.has(ticket.key)) return;
+    nodes.set(ticket.key, ticket);
+    for (const dep of ticket.dependencies ?? []) {
+      const child = byKey.get(dep.key);
+      if (!child) continue;
+      edges.push(`${id(child)} ${child.blocks?.some((block) => block.key === ticket.key) ? "-->" : "-.->"} ${id(ticket)}`);
+      visit(child, depth + 1);
+    }
+  };
+  visit(root, 0);
+  const classes = new Map<string, string[]>();
+  for (const ticket of nodes.values()) for (const cls of status(ticket)?.["mmd-class"] ?? []) {
+    const group = classes.get(cls) ?? [];
+    group.push(id(ticket));
+    classes.set(cls, group);
+  }
+  const lines = [...nodes.values()].flatMap((ticket) => [
+    `${id(ticket)}("${(ticket.title ?? ticket.key).replaceAll('"', "&quot;")}<br/>${icon(ticket)}")`,
+    `click ${id(ticket)} "${link(ticket)}"`,
+  ]);
+  const attention = new Set(["attention", "escalation", "confirmed"]);
+  const assignments = [...classes].sort(([a], [b]) => Number(attention.has(a)) - Number(attention.has(b)));
+  const graph = ["flowchart TD", ...lines, ...edges, ...assignments.map(([cls, ids]) => `class ${ids.join(",")} ${cls}`), ...classDefs.map((def) => `classDef ${def}`)];
+  await writeFile(join(options.cwd, output), `# ${root.title ?? root.key}\n\n\`\`\`mermaid\n${graph.join("\n")}\n\`\`\`\n\n${list.join("\n")}\n`);
+  return output;
+}
+
 /** Resolves to output matching the tool's `outputSchema`; a tool failure rejects with an `Error`. */
 export async function runTool(name: ToolName, input: unknown, options: ToolOptions): Promise<unknown> {
-  if (name !== "create" && name !== "query") throw new NotImplementedError(`tool "${name}" is not implemented`);
-  const paths = await configuration(options.cwd);
-  return name === "create" ? create(input, options.cwd, paths) : query(input, options.cwd, paths);
+  if (name !== "create" && name !== "query" && name !== "check") throw new NotImplementedError(`tool "${name}" is not implemented`);
+  const config = await configuration(options.cwd);
+  if (name === "check") return check(input, options.cwd, config);
+  return name === "create" ? create(input, options.cwd, config.paths) : query(input, options.cwd, config.paths);
 }

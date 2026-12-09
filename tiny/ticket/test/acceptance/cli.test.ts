@@ -40,7 +40,7 @@ function board(extra: Record<string, string> = {}) {
 const id = (key: string) => key.replace(/[^A-Za-z0-9_]/g, "_");
 const mermaid = (text: string) => /```mermaid\n([\s\S]*?)\n```/.exec(text)?.[1] ?? "";
 
-describe.todo("tt export", () => {
+describe("tt export", () => {
   test("writes {root path with .tt replaced by .tree} and prints its path", async () => {
     const cwd = await board();
 
@@ -178,7 +178,7 @@ describe.todo("tt export", () => {
   });
 });
 
-describe.todo("tt check", () => {
+describe("tt check", () => {
   test("passes valid tickets with exit code 0", async () => {
     const cwd = await board();
 
