@@ -1,8 +1,0 @@
-{
-  "name": "@small-harness/tiny-parties-opencode",
-  "version": "0.0.0-develop",
-  "description": "Parties of primary OpenCode sessions with party-scoped messaging. Spec only so far.",
-  "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/goatfryed/small-harness.git", "directory": "tiny/parties" },
-  "files": ["spec", "README.md", "LICENSE"]
-}

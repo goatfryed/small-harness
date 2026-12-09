@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ticket frontmatter",
+  "description": "The frontmatter keys tiny-ticket manages. Other keys are allowed and kept as written.",
+  "type": "object",
+  "required": [
+    "type",
+    "status"
+  ],
+  "properties": {
+    "type": {
+      "type": "string",
+      "description": "Ticket type, such as `change`. `check` reports types not in the configuration."
+    },
+    "status": {
+      "type": "string",
+      "description": "Board column. `check` reports statuses not in the configuration."
+    },
+    "assignee": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "description": "Who holds the ticket: any string, not validated. Missing or `null` means unassigned."
+    },
+    "dependencies": {
+      "type": "array",
+      "description": "Tickets this one depends on. A record; it does not block by itself.",
+      "items": {
+        "$ref": "#/$defs/ticketLink"
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "description": "Tickets this one actively blocks.",
+      "items": {
+        "$ref": "#/$defs/ticketLink"
+      }
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "ticketLink": {
+      "type": "string",
+      "pattern": "^\\[\\[[^\\]]+\\.tt\\]\\]$",
+      "description": "A ticket as its full wikilink, such as `[[agent-teams/tiny-ticket/tasks/api-draft.tt]]`."
+    }
+  }
+}

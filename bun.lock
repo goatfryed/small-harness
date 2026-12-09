@@ -5,12 +5,12 @@
     "": {
       "name": "small-harness",
     },
-    "tiny/flows": {
-      "name": "@small-harness/tiny-flows-opencode",
+    "tiny/flow": {
+      "name": "@small-harness/tiny-flow-opencode",
       "version": "0.0.0-develop",
       "bin": {
         "tf": "./src/cli/cli.ts",
-        "tiny-flows": "./src/cli/cli.ts",
+        "tiny-flow": "./src/cli/cli.ts",
       },
       "dependencies": {
         "@opencode/plugin": "^2.4.4",
@@ -24,16 +24,16 @@
         "typescript": "^7",
       },
     },
-    "tiny/parties": {
-      "name": "@small-harness/tiny-parties-opencode",
+    "tiny/party": {
+      "name": "@small-harness/tiny-party-opencode",
       "version": "0.0.0-develop",
     },
-    "tiny/tickets": {
-      "name": "@small-harness/tiny-tickets",
+    "tiny/ticket": {
+      "name": "@small-harness/tiny-ticket",
       "version": "0.0.0-develop",
       "bin": {
         "tt": "src/cli.ts",
-        "tiny-tickets": "src/cli.ts",
+        "tiny-ticket": "src/cli.ts",
       },
       "dependencies": {
         "@modelcontextprotocol/sdk": "^1.32.2",
@@ -173,11 +173,11 @@
 
     "@sigstore/verify": ["@sigstore/verify@3.1.1", "", { "dependencies": { "@sigstore/bundle": "^4.0.0", "@sigstore/core": "^3.2.1", "@sigstore/protobuf-specs": "^0.5.0" } }, "sha512-qv7+G3J2cc6wwFj3yKvXOamzqhMwSk1ogPGmhpS8iXllcPrJaIIBA+4HbttlHVu1pqWTdmaCH/WE7UOC51kdoA=="],
 
-    "@small-harness/tiny-flows-opencode": ["@small-harness/tiny-flows-opencode@workspace:tiny/flows"],
+    "@small-harness/tiny-flow-opencode": ["@small-harness/tiny-flow-opencode@workspace:tiny/flow"],
 
-    "@small-harness/tiny-parties-opencode": ["@small-harness/tiny-parties-opencode@workspace:tiny/parties"],
+    "@small-harness/tiny-party-opencode": ["@small-harness/tiny-party-opencode@workspace:tiny/party"],
 
-    "@small-harness/tiny-tickets": ["@small-harness/tiny-tickets@workspace:tiny/tickets"],
+    "@small-harness/tiny-ticket": ["@small-harness/tiny-ticket@workspace:tiny/ticket"],
 
     "@smithy/core": ["@smithy/core@3.42.0", "", { "dependencies": { "@smithy/types": "^4.21.0", "tslib": "^2.6.2" } }, "sha512-qyh3zXvxCWOLWa6cyQEsyEDDIwUoBExz6cp5Aj2LOwbO3mgrFB8POL0wggbCXRrUt7gRDkgmVH3w2TP/UBiuFA=="],
 

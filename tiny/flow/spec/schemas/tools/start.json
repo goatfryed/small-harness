@@ -1,0 +1,25 @@
+{
+  "name": "start",
+  "description": "Start a workflow in this session and get the workflow's global instructions and its first step in detail. Call it when your instructions tell you to follow a workflow. Fails while another workflow in this session is still active; a settled or escalated workflow is replaced.",
+  "inputSchema": {
+    "type": "object",
+    "required": [
+      "workflow"
+    ],
+    "properties": {
+      "workflow": {
+        "type": "string",
+        "description": "Workflow id, such as \"objective/plan\"."
+      },
+      "step": {
+        "type": "string",
+        "description": "Entry step to start with. Needed only when the workflow has several entry steps."
+      }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$ref": "step-context.schema.json",
+    "description": "The workflow context and the first step, with instructions."
+  }
+}
