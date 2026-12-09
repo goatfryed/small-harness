@@ -1,0 +1,13 @@
+{
+  "name": "remove",
+  "description": "Remove a member from the party. Without `member`, you leave. Only the lead can remove others; the lead cannot leave, only disband. The session keeps running or idling; it only leaves the party, and the others are told.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "member": { "type": "string", "description": "Lead only. Member name; omit to leave yourself." },
+      "reason": { "type": "string", "description": "Included in the notice to the party." }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": { "$ref": "party.schema.json" }
+}

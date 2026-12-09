@@ -1,0 +1,19 @@
+{
+  "name": "disband",
+  "description": "Lead only. End the party. Every member gets a final message; sessions are not deleted or aborted.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reason": { "type": "string", "description": "Included in the members' final message." }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": ["party"],
+    "properties": {
+      "party": { "type": "string", "description": "Name of the disbanded party." }
+    },
+    "additionalProperties": false
+  }
+}

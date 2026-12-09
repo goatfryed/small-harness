@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Member",
+  "type": "object",
+  "required": ["name", "session", "agent", "role", "state"],
+  "properties": {
+    "name": { "type": "string", "description": "Name within the party; used to address the member." },
+    "session": { "type": "string", "pattern": "^ses", "description": "The member's OpenCode session ID." },
+    "agent": { "type": "string", "description": "The agent the session runs." },
+    "role": { "enum": ["lead", "member"] },
+    "state": { "enum": ["idle", "running", "blocked"], "description": "`blocked`: waiting on a permission ask or question." }
+  },
+  "additionalProperties": false
+}

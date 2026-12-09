@@ -1,0 +1,51 @@
+{
+  "name": "join",
+  "description": "Lead only. Start a new primary session running `agent` as a member of your party. It runs with its agent's own permissions. `message` reaches the new member as its first message from you.",
+  "inputSchema": {
+    "type": "object",
+    "required": [
+      "name",
+      "agent",
+      "message"
+    ],
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*$",
+        "description": "Member name, unique in the party, such as `olga`."
+      },
+      "agent": {
+        "type": "string",
+        "description": "OpenCode agent ID for the new session."
+      },
+      "model": {
+        "type": "object",
+        "required": [
+          "providerID",
+          "id"
+        ],
+        "properties": {
+          "providerID": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "variant": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "description": "Overrides the agent's model for the new session."
+      },
+      "message": {
+        "type": "string",
+        "description": "First message to the new member: what it should do. The session starts working on it."
+      }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$ref": "member.schema.json"
+  }
+}
