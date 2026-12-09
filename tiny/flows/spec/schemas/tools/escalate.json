@@ -1,0 +1,24 @@
+{
+  "name": "escalate",
+  "description": "Escalate when you cannot continue the current step as instructed: no transition applies, no evidence can be found for any gate, the instructions are unclear, contradictory, or impossible, or something else is wrong. Records a short abstract in the workflow's history. Then end your turn and reply with the full escalation, so it reaches whoever you work for. You stay in the step.",
+  "inputSchema": {
+    "type": "object",
+    "required": ["escalationAbstract"],
+    "properties": {
+      "escalationAbstract": {
+        "type": "string",
+        "description": "One or two sentences on what keeps you from continuing, for tracking. Put the details in your reply, not here."
+      }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": ["step", "next"],
+    "properties": {
+      "step": { "anyOf": [{ "$ref": "step-info.schema.json" }, { "type": "object", "required": ["id"], "properties": { "id": { "type": "string" } } }], "description": "The current step, or its id if removed." },
+      "next": { "type": "string", "description": "What to do now: end your turn with the full escalation." },
+      "notice": { "type": "string", "description": "Workflow changed; read the new step instructions when continuing." }
+    }
+  }
+}

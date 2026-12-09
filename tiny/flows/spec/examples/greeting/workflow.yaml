@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../../schemas/workflow.schema.json
+name: Greeting
+description: |
+  Greet the requester by name.
+  A minimal example: one step that needs an answer, and two outcomes.
+
+steps:
+  ask-name:
+    label: Ask for the name
+    # The workflow starts here; the text names the trigger.
+    entry: greeting requested
+    # The gist of the step; always shown.
+    summary: Ask the requester for their name.
+    # Full instructions; shown on the first visit and on request.
+    instructions: |
+      Ask the requester what their name is, then end your turn and wait for the answer.
+      Do not guess a name or use one from earlier context.
+    # Done criteria: gates the default transition.
+    verify: The requester told you their name in a reply to your question.
+    # Transitions are keyed by id. A plain value is the target step.
+    # `when` completes "if …"; a conditional transition is not gated by the step's verify.
+    transitions:
+      declined:
+        to: salty
+        when: the requester answered without sharing their name
+      default: reply
+
+  reply:
+    label: Reply
+    # Entering this step settles the workflow; the step id is the outcome.
+    final: true
+    summary: Greet the requester by name.
+    instructions: |
+      Reply with exactly this line, with their name in place of {requester}:
+      Howdy {requester}, how are you?
+
+  salty:
+    label: Salty reply
+    final: true
+    summary: Bid the requester a curt good day.
+    instructions: |
+      Reply with exactly this line:
+      Well, good day to you too, sir!

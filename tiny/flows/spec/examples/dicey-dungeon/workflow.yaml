@@ -1,0 +1,98 @@
+# yaml-language-server: $schema=../../schemas/workflow.schema.json
+name: Dicey dungeon
+description: |
+  Walk through a dungeon of dice rooms. In each room, roll a fresh die;
+  the result picks the next door. Ends at the exit with the route you took.
+  An example with conditional routes, loops, revisits, and gates.
+
+# Instructions for the whole workflow; given with every current step.
+instructions: |
+  Every roll is a fresh shell command run in the current room; never choose, reuse, or predict a result.
+  Keep your replies between rooms to one line: the room, the roll, and the door you take.
+
+steps:
+  room-6:
+    label: 6 room
+    entry: enter the dungeon
+    summary: Roll a fresh six-sided die and take the matching door.
+    instructions: |
+      Run `echo $((RANDOM % 6 + 1))` as a shell command and use its output as your roll.
+      Roll again on every visit; never reuse an earlier result.
+    verify: You rolled a fresh die in this room with the command and are using that result.
+    transitions:
+      prime:
+        to: room-3
+        when: you rolled 2, 3, or 5
+        require-step-verified: true
+      six:
+        to: exit
+        when: you rolled 6
+        require-step-verified: true
+      default: room-4
+
+  room-4:
+    label: 4 room
+    summary: Roll a fresh four-sided die and take the matching door.
+    instructions: |
+      Run `echo $((RANDOM % 4 + 1))` as a shell command and use its output as your roll.
+      Roll again on every visit; never reuse an earlier result.
+    verify: You rolled a fresh die in this room with the command and are using that result.
+    transitions:
+      one:
+        to: room-3
+        when: you rolled 1
+        require-step-verified: true
+      two:
+        to: room-4
+        when: you rolled 2
+        require-step-verified: true
+      three:
+        to: room-6
+        when: you rolled 3
+        require-step-verified: true
+      four:
+        to: exit
+        when: you rolled 4
+        require-step-verified: true
+
+  room-3:
+    label: 3 room
+    summary: Roll a fresh three-sided die and take the matching door.
+    instructions: |
+      Run `echo $((RANDOM % 3 + 1))` as a shell command and use its output as your roll.
+      Roll again on every visit; never reuse an earlier result.
+    verify: You rolled a fresh die in this room with the command and are using that result.
+    transitions:
+      one:
+        to: room-6
+        when: you rolled 1
+        require-step-verified: true
+      two:
+        to: room-4
+        when: you rolled 2
+        require-step-verified: true
+      three:
+        to: exit
+        when: you rolled 3
+        require-step-verified: true
+
+  exit:
+    label: Exit
+    final: true
+    summary: |
+      Print your path through the dungeon.
+      Then, print your workflow run history.
+    instructions: |
+      If recorded workflow history is available, retrieve the full history of your traversal without filtering it.
+      Then reply with exactly these sections and nothing else:
+
+      ## Path
+      One line: the rooms in order, including repeats, each with its roll, then `exit`.
+      Example: `6 room (4) → 4 room (2) → 4 room (4) → exit`
+
+      ## Rolls
+      One line per roll, in order: the visit, the exact shell command you ran, and its raw output.
+      Example: `6 room, visit 1: echo $((RANDOM % 6 + 1)) → 4`
+
+      ## History
+      The recorded history verbatim, in a `json` code block, or `not available` if there is no recorded history.

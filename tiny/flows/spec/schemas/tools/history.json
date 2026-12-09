@@ -1,0 +1,60 @@
+{
+  "name": "history",
+  "description": "Show the path this session's workflow has taken so far, including escalations. Call it without arguments for the whole run.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "step": {
+        "type": "string",
+        "description": "Filter: only show entries that enter or leave this step. Omit it for the whole run. Must be a step of the workflow."
+      }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": ["workflow", "entries"],
+    "properties": {
+      "workflow": { "type": "string" },
+      "entries": {
+        "type": "array",
+        "description": "Oldest first.",
+        "items": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["type", "step", "fromHash", "toHash"],
+              "properties": {
+                "type": { "const": "migration" },
+                "step": { "type": "string" },
+                "fromHash": { "type": "string" },
+                "toHash": { "type": "string" }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["type", "from", "transition", "to"],
+              "properties": {
+                "type": { "const": "transition" },
+                "from": { "type": "string" },
+                "transition": { "type": "string" },
+                "to": { "type": "string" },
+                "verified": { "type": "boolean" },
+                "evidenceAbstract": { "type": "string" }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["type", "step", "escalationAbstract"],
+              "properties": {
+                "type": { "const": "escalation" },
+                "step": { "type": "string" },
+                "escalationAbstract": { "type": "string" }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

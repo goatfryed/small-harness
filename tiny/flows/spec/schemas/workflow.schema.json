@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Workflow",
+  "description": "A workflow an agent follows step by step. Format guide: docs/workflow-format.md.",
+  "type": "object",
+  "required": ["name"],
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Name of the workflow, such as its id."
+    },
+    "description": {
+      "type": "string",
+      "description": "What the workflow achieves and who uses it."
+    },
+    "instructions": {
+      "type": "string",
+      "description": "Instructions that apply to every step."
+    },
+    "styles": {
+      "type": "object",
+      "description": "Overrides diagram classes autonomous, subagent, co_work, human_loop, final, and entry.",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "type": "string", "pattern": "^[^\\r\\n;`]+$", "description": "One line, without semicolons or backticks." }
+    },
+    "collaborators": {
+      "type": "object",
+      "description": "Shared collaborator fields by name; step fields take precedence.",
+      "additionalProperties": { "$ref": "#/$defs/collaborator" }
+    },
+    "steps": {
+      "type": "object",
+      "description": "Steps keyed by id.",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/step" }
+    }
+  },
+  "$defs": {
+    "collaboratorFields": {
+      "type": "object",
+      "properties": {
+        "role": { "const": "subagent", "description": "`subagent`, or omit for someone the agent works with." },
+        "agent": { "type": "string", "description": "Agent id when it differs from the name." },
+        "model": { "type": "string", "description": "Model for a subagent." },
+        "prompt": { "type": "string", "description": "Message to hand over." },
+        "class": { "enum": ["autonomous", "subagent", "co_work", "human_loop"], "description": "Diagram class only." }
+      }
+    },
+    "collaborator": {
+      "$ref": "#/$defs/collaboratorFields",
+      "unevaluatedProperties": false
+    },
+    "stepCollaborator": {
+      "$ref": "#/$defs/collaboratorFields",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "description": "Agent id, or `@name` for other collaborators." }
+      },
+      "unevaluatedProperties": false
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][\\w-]*$",
+      "description": "Letters, digits, \"_\" or \"-\", starting with a letter."
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "type": "string",
+          "description": "Step title. Defaults to the step id."
+        },
+        "entry": {
+          "type": ["boolean", "string"],
+          "description": "Marks a step where the workflow can start. A string names the trigger, such as \"request\"."
+        },
+        "final": {
+          "type": "boolean",
+          "description": "Entering this step settles the workflow; the step id is the outcome."
+        },
+        "summary": {
+          "type": "string",
+          "description": "The gist of the step."
+        },
+        "instructions": {
+          "type": "string",
+          "description": "Full instructions for the step."
+        },
+        "collaboration": {
+          "type": "array",
+          "description": "Who works on the step. A string is a collaborator name.",
+          "items": { "oneOf": [{ "type": "string", "minLength": 1 }, { "$ref": "#/$defs/stepCollaborator" }] }
+        },
+        "verify": {
+          "type": "string",
+          "description": "Done criteria for the step."
+        },
+        "transitions": {
+          "type": "object",
+          "description": "Where to go next, keyed by transition id.",
+          "additionalProperties": { "$ref": "#/$defs/transition" }
+        }
+      }
+    },
+    "transition": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/id",
+          "description": "Shorthand: the id of the target step."
+        },
+        {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "properties": {
+            "to": {
+              "$ref": "#/$defs/id",
+              "description": "Target step id. Defaults to the transition id."
+            },
+            "when": {
+              "type": "string",
+              "description": "When to take the transition, written to complete \"if …\". Without it, the transition is the default."
+            },
+            "verify": {
+              "type": "string",
+              "description": "Gate for this transition only."
+            },
+            "require-step-verified": {
+              "type": "boolean",
+              "description": "Whether the step's `verify` also gates this transition. Defaults to true for the default transition and false for conditional ones."
+            }
+          }
+        }
+      ]
+    }
+  }
+}

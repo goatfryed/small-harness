@@ -1,0 +1,30 @@
+{
+  "name": "workflow_transition",
+  "description": "Leave the current step through one of its transitions and get the step you enter. Take the first transition whose condition holds, otherwise the default. If the transition has its own verify, or requireStepVerified with a step verify, it needs `verified: true`: check those against evidence first. If your route applies but a check fails, stay in the step and fix the gap, or use `escalate`; choose a different transition only if the facts behind your choice have changed. Entering a final step settles the workflow, but your work is done only once its instructions are carried out and the outcome is delivered.",
+  "inputSchema": {
+    "type": "object",
+    "required": ["transition"],
+    "properties": {
+      "transition": {
+        "type": "string",
+        "description": "Id of the transition to take."
+      },
+      "verified": {
+        "type": "boolean",
+        "description": "Confirms that the transition's gates hold. Must be true if the transition is gated; ignored otherwise."
+      },
+      "evidenceAbstract": {
+        "type": "string",
+        "description": "One or two sentences naming the evidence for this transition, such as a command and its result or an answer received. Recorded in the history for tracking; not a full account."
+      }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "oneOf": [
+      { "$ref": "step-info.schema.json" },
+      { "$ref": "step-context.schema.json" }
+    ],
+    "description": "The step entered, or the current context with a notice if the workflow changed."
+  }
+}
