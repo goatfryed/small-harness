@@ -1,12 +1,14 @@
 # small-harness
+**WIP**
 
-The tiny tools for agent harnesses: tiny-flow, tiny-party, and tiny-ticket.
+A small framework for better harnesses (maybe.).
+Contains tiny tools for your agent harness.
 
-| Folder | Tool |
+| Project | Purpose |
 | --- | --- |
-| `tiny/flow` | `@small-harness/tiny-flow-opencode` (formerly agentflow); CLI `tf`, `tiny-flow` |
-| `tiny/party` | `@small-harness/tiny-party-opencode` (formerly opencode-party-plugin); spec only |
-| `tiny/ticket` | `@small-harness/tiny-ticket`; CLI `tt`, `tiny-ticket` |
+| [`@small-harness/tiny-flow-opencode`](./tiny/flow/README.md) | progessive disclosure workflows for agents |
+| [`@small-harness/tiny-party-opencode`](./tiny/party/README.md) | sibling primary sessions for break-outs |
+| [`@small-harness/tiny-ticket`](./tiny/ticket/README.md) | minimal markdown ticketing tools |
 
 A Bun workspace: run `bun install`, `bun run test`, and `bun run typecheck` at the root.
 Packages are independently versioned and publishable; for now they all carry `0.0.0-develop`.
