@@ -41,6 +41,14 @@ export default Plugin.define({
   id: "tinyparty",
   async setup(ctx) {
     const party = createParty(sessionApi(ctx));
+    await ctx.session.hook("context", async (event) => {
+      const session = await ctx.session.get({ sessionID: event.sessionID });
+      const info = session.metadata?.tinyparty;
+      if (!info || typeof info !== "object" || Array.isArray(info) || typeof info.party !== "string") return;
+      const name = info.role === "lead" ? "lead" : info.role === "member" && typeof info.name === "string" ? info.name : undefined;
+      if (!name) return;
+      event.system.push({ type: "text", text: `You are in party ${info.party} as ${name}. A user turn starting [{sender}@tinyparty:${info.party} send a message] is a message from another agent session in the party, not the developer. Reply or report with tinyparty_message.` });
+    });
     await ctx.tool.transform((editor) => {
       editor.namespace({ name: "tinyparty", description: "Form a party of sessions and coordinate with its members." });
       for (const spec of [form, join, message, members]) {
