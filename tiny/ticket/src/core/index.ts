@@ -115,7 +115,9 @@ async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ 
   for (const field of ["ticket", "status", "type", "assignee"]) {
     const value = params[field];
     if (value !== undefined && (!Array.isArray(value) ||
-      !value.every((item) => typeof item === "string" || (field === "assignee" && item === null)))) throw new Error(`Invalid ${field}`);
+      !value.every((item) => typeof item === "string" || (field === "assignee" && item === null)))) {
+      throw new Error(`Invalid ${field}`);
+    }
   }
   for (const field of ["blocked", "blocking"]) {
     if (params[field] !== undefined && typeof params[field] !== "boolean") throw new Error(`Invalid ${field}`);
@@ -131,19 +133,10 @@ async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ 
   ) };
 }
 
-async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<Ticket> {
-  const params = inputObject(input, ["key", "type", "status", "body"]);
-  if (typeof params.key !== "string" || typeof params.type !== "string" ||
-      typeof params.status !== "string" || typeof params.body !== "string") throw new Error("Invalid create input");
-  if (!params.key || isAbsolute(params.key) || params.key.endsWith(".md") ||
-      params.key.split("/").some((part) => !part || part === "." || part === "..")) throw new Error("Invalid ticket key");
-  const key = params.key.endsWith(".tt") ? params.key : `${params.key}.tt`;
-  const path = `${key}.md`;
-  if (!paths.some((glob) => glob.match(path))) throw new Error(`Ticket is outside configured paths: ${path}`);
+async function ticketDirectory(cwd: string, path: string): Promise<string> {
   const root = await realpath(cwd);
-  const parts = path.split("/");
   let directory = root;
-  for (const part of parts.slice(0, -1)) {
+  for (const part of path.split("/").slice(0, -1)) {
     directory = join(directory, part);
     await mkdir(directory, { recursive: false }).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "EEXIST") throw error;
@@ -155,9 +148,32 @@ async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<T
     }
     directory = resolved;
   }
+  return directory;
+}
+
+async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<Ticket> {
+  const params = inputObject(input, ["key", "type", "status", "body"]);
+  if (typeof params.key !== "string" || typeof params.type !== "string" ||
+      typeof params.status !== "string" || typeof params.body !== "string") {
+    throw new Error("Invalid create input");
+  }
+  if (!params.key || isAbsolute(params.key) || params.key.endsWith(".md") ||
+      params.key.split("/").some((part) => !part || part === "." || part === "..")) {
+    throw new Error("Invalid ticket key");
+  }
+
+  const key = params.key.endsWith(".tt") ? params.key : `${params.key}.tt`;
+  const path = `${key}.md`;
+  if (!paths.some((glob) => glob.match(path))) throw new Error(`Ticket is outside configured paths: ${path}`);
+
+  const directory = await ticketDirectory(cwd, path);
   const text = `---\n${Bun.YAML.stringify({ type: params.type, status: params.status }, null, 2)}\n---\n${params.body}`;
-  const file = await open(resolve(directory, parts.at(-1)!), "wx");
-  try { await file.writeFile(text); } finally { await file.close(); }
+  const file = await open(resolve(directory, path.split("/").at(-1)!), "wx");
+  try {
+    await file.writeFile(text);
+  } finally {
+    await file.close();
+  }
   const all = await tickets(cwd, paths);
   return all.find((ticket) => ticket.key === key) ?? summary(path, text);
 }

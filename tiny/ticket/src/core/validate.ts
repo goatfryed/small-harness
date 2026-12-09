@@ -45,40 +45,64 @@ function isInCycle(ticket: Ticket, resolveLink: (key: string) => Ticket[]): bool
   return reachesSelf(ticket);
 }
 
+function linkFindings(ticket: Ticket, resolveLink: (key: string) => Ticket[]): Finding[] {
+  const findings: Finding[] = [];
+  const add = (rule: string, message: string, severity: Finding["severity"] = "error") => {
+    findings.push({ path: ticket.path, rule, severity, message });
+  };
+
+  for (const { key } of [...ticket.dependencies ?? [], ...ticket.blocks ?? []]) {
+    const matches = resolveLink(key);
+    if (!matches.length) add("missing-link", `No ticket matches ${key}`);
+    else if (matches.length > 1) {
+      add("ambiguous-link", `Ambiguous link ${key}: ${matches.map((t) => t.key).join(", ")}`);
+    }
+  }
+
+  for (const { key } of ticket.blocks ?? []) {
+    const matches = resolveLink(key);
+    if (matches.length === 1 && !matches[0]!.dependencies?.some((dep) => resolveLink(dep.key).includes(ticket))) {
+      add("block-without-dependency", `${key} does not depend on ${ticket.key}`, "warning");
+    }
+  }
+  return findings;
+}
+
+function ticketFindings(
+  ticket: Ticket, text: string, config: Settings, resolveLink: (key: string) => Ticket[],
+): Finding[] {
+  const findings = frontmatterFindings(ticket.path, text);
+
+  if (ticket.status !== null && !Object.hasOwn(config.statuses, ticket.status)) {
+    findings.push({ path: ticket.path, rule: "unknown-status", severity: "error", message: `Unknown status: ${ticket.status}` });
+  }
+  if (ticket.type !== null && config.types && !config.types.includes(ticket.type)) {
+    findings.push({ path: ticket.path, rule: "unknown-type", severity: "error", message: `Unknown type: ${ticket.type}` });
+  }
+
+  findings.push(...linkFindings(ticket, resolveLink));
+  if (isInCycle(ticket, resolveLink)) {
+    findings.push({ path: ticket.path, rule: "cycle", severity: "error", message: "Ticket is part of a dependency cycle" });
+  }
+  return findings;
+}
+
 export function validateTickets(
   all: Ticket[], texts: Map<string, string>, config: Settings, refs?: string[],
 ): { findings: Finding[] } {
-  const findings: Finding[] = [];
-  const add = (path: string, rule: string, message: string, severity: Finding["severity"] = "error") => {
-    findings.push({ path, rule, severity, message });
-  };
   const resolveLink = (key: string) => all.filter((ticket) => matchesRef(ticket.key, key));
+  const findings: Finding[] = [];
+
   for (const ref of refs ?? []) {
-    if (!all.some((ticket) => matchesRef(ticket.key, ref))) add(ref, "missing-ticket", `No ticket matches ${ref}`);
+    if (!resolveLink(ref).length) {
+      findings.push({ path: ref, rule: "missing-ticket", severity: "error", message: `No ticket matches ${ref}` });
+    }
   }
+
   const selected = all.filter((ticket) => !refs || refs.some((ref) => matchesRef(ticket.key, ref)));
   for (const ticket of selected) {
-    findings.push(...frontmatterFindings(ticket.path, texts.get(ticket.path)!));
-    if (ticket.status !== null && !Object.hasOwn(config.statuses, ticket.status)) {
-      add(ticket.path, "unknown-status", `Unknown status: ${ticket.status}`);
-    }
-    if (ticket.type !== null && config.types && !config.types.includes(ticket.type)) {
-      add(ticket.path, "unknown-type", `Unknown type: ${ticket.type}`);
-    }
-    for (const { key } of [...ticket.dependencies ?? [], ...ticket.blocks ?? []]) {
-      const matches = resolveLink(key);
-      if (!matches.length) add(ticket.path, "missing-link", `No ticket matches ${key}`);
-      else if (matches.length > 1) {
-        add(ticket.path, "ambiguous-link", `Ambiguous link ${key}: ${matches.map((t) => t.key).join(", ")}`);
-      }
-    }
-    for (const { key } of ticket.blocks ?? []) {
-      const matches = resolveLink(key);
-      if (matches.length === 1 && !matches[0]!.dependencies?.some((dep) => resolveLink(dep.key).includes(ticket))) {
-        add(ticket.path, "block-without-dependency", `${key} does not depend on ${ticket.key}`, "warning");
-      }
-    }
-    if (isInCycle(ticket, resolveLink)) add(ticket.path, "cycle", "Ticket is part of a dependency cycle");
+    findings.push(...ticketFindings(ticket, texts.get(ticket.path)!, config, resolveLink));
   }
+
   return { findings };
 }
