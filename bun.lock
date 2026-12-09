@@ -27,6 +27,12 @@
     "tiny/party": {
       "name": "@small-harness/tiny-party-opencode",
       "version": "0.0.0-develop",
+      "dependencies": {
+        "@opencode/plugin": "^2.4.4",
+      },
+      "devDependencies": {
+        "@types/bun": "latest",
+      },
     },
     "tiny/ticket": {
       "name": "@small-harness/tiny-ticket",

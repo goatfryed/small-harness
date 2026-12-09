@@ -3,6 +3,29 @@
   "version": "0.0.0-develop",
   "description": "Parties of primary OpenCode sessions with party-scoped messaging. Spec only so far.",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/goatfryed/small-harness.git", "directory": "tiny/party" },
-  "files": ["spec", "README.md", "LICENSE"]
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goatfryed/small-harness.git",
+    "directory": "tiny/party"
+  },
+  "files": [
+    "src",
+    "spec",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": "./src/opencode/plugin.ts",
+    "./schemas/*": "./spec/schemas/*"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "dependencies": {
+    "@opencode/plugin": "^2.4.4"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  }
 }
