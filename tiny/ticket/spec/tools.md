@@ -216,6 +216,9 @@ flowchart RL
   Remove `.tt` from each key, then choose its shortest whole-segment path ending
   unique among the exported keys; use the full key if no ending is unique.
   Replace characters other than ASCII letters, digits, `_`, and `-` with `_`.
+  If the result is a Mermaid keyword, case-insensitively, append `_node`.
+  The keywords are `end`, `graph`, `subgraph`, `class`, `style`, `click`,
+  `flowchart`, `direction`, `classDef`, and `linkStyle`.
   If resulting IDs collide, lengthen each colliding ending by one segment and repeat.
   If full paths still collide after replacement, append `_2`, `_3`, and so on,
   in key order, skipping IDs already in use.

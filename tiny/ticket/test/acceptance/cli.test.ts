@@ -40,6 +40,23 @@ function board(extra: Record<string, string> = {}) {
 const id = (key: string) => ({ [ROOT]: "objective", [API]: "api_change", [CLI]: "cli_change", [OUTSIDE]: "unrelated" })[key]!;
 const mermaid = (text: string) => /```mermaid\n([\s\S]*?)\n```/.exec(text)?.[1] ?? "";
 
+function expectGraphReferences(graph: string) {
+  const lines = graph.split("\n");
+  const declarations = lines.flatMap((line) => /^([A-Za-z0-9_-]+)\("/.exec(line)?.[1] ?? []);
+  const ids = new Set(declarations);
+  expect(ids.size).toBe(declarations.length);
+  const references = lines.flatMap((line) => {
+    const click = /^click ([A-Za-z0-9_-]+) "/.exec(line);
+    if (click) return [click[1]!];
+    const edge = /^([A-Za-z0-9_-]+) (?:-->|-\.->) ([A-Za-z0-9_-]+)$/.exec(line);
+    if (edge) return [edge[1]!, edge[2]!];
+    const classes = /^class ([A-Za-z0-9_,-]+) [A-Za-z0-9_-]+$/.exec(line);
+    return classes ? classes[1]!.split(",") : [];
+  });
+  expect(references.length).toBeGreaterThan(0);
+  for (const ref of references) expect(ids.has(ref)).toBe(true);
+}
+
 describe("tt export", () => {
   test("writes {root path with .tt replaced by .tree} and prints its path", async () => {
     const cwd = await board();
@@ -92,17 +109,59 @@ describe("tt export", () => {
     const cwd = await board(files);
     expect((await tt(cwd, "export", `--root=${root}`)).code).toBe(0);
     const graph = mermaid(await read(cwd, "docs/ids/root.tree.md"));
+    const lines = graph.split("\n");
+    expectGraphReferences(graph);
     for (const [key, node] of [
       [keys[0], "a_task"], [keys[1], "b_task"], [keys[2], "design-draft"],
       [keys[3], "x"], [keys[4], "a-b_x"],
       [keys[5], "docs_ids_a_b"], [keys[6], "docs_ids_a_b_3"],
       [keys[7], "one_a_b"], [keys[8], "two_a_b"], [keys[9], "c_b"], [keys[10], "docs_ids_a_b_2"],
     ]) {
-      expect(graph).toContain(`${node}("${key}<br/>⚫")`);
-      expect(graph).toContain(`${node} -.-> root`);
-      expect(graph).toContain(`click ${node} "`);
-      expect(graph.split("\n").find((line) => line.endsWith(" idea"))?.split(" ")[1]?.split(",")).toContain(node);
+      expect(lines).toContain(`${node}("${key}<br/>⚫")`);
+      expect(lines).toContain(`${node} -.-> root`);
+      expect(lines).toContain(`click ${node} "${key!.replace(/^docs\/ids\//, "").replace(/^docs\/(one|two)\//, "../$1/")}.md"`);
+      expect(lines.find((line) => line.endsWith(" idea"))?.split(" ")[1]?.split(",")).toContain(node);
     }
+  });
+
+  test("shortens against exported tickets only and handles one key ending in another", async () => {
+    const root = "docs/root.tt";
+    const keys = ["docs/task.tt", "archive/docs/task.tt", "docs/only.tt"];
+    const files: Record<string, string> = {
+      ".tiny-ticket.yaml": `paths: ["**"]\n${STATUSES}`,
+      [`${root}.md`]: ticket(`type: change\nstatus: idea\ndependencies:\n${keys.map((key) => `  - "[[${key}]]"`).join("\n")}`, "# Root\n"),
+      "archive/only.tt.md": ticket("type: change\nstatus: idea", "# Outside\n"),
+    };
+    for (const key of keys) files[`${key}.md`] = ticket("type: change\nstatus: idea", `# ${key}\n`);
+    const cwd = await workspace(files);
+    expect((await tt(cwd, "export", `--root=${root}`)).code).toBe(0);
+    const graph = mermaid(await read(cwd, "docs/root.tree.md"));
+    const lines = graph.split("\n");
+    expectGraphReferences(graph);
+    expect(lines).toContain('docs_task("docs/task.tt<br/>⚫")');
+    expect(lines).toContain('archive_docs_task("archive/docs/task.tt<br/>⚫")');
+    expect(lines).toContain('only("docs/only.tt<br/>⚫")');
+    expect(graph).not.toContain("Outside");
+  });
+
+  test("avoids Mermaid keywords and rechecks collisions with keyword-safe IDs", async () => {
+    const keywords = ["END", "graph", "subgraph", "class", "style", "click", "flowchart", "direction", "classDef", "linkStyle"];
+    const root = "end.tt";
+    const keys = [...keywords.map((word) => `docs/${word}.tt`), "docs/end.tt", "docs/end_node.tt"];
+    const files: Record<string, string> = {
+      ".tiny-ticket.yaml": `paths: ["**"]\n${STATUSES}`,
+      [`${root}.md`]: ticket(`type: change\nstatus: idea\ndependencies:\n${keys.map((key) => `  - "[[${key}]]"`).join("\n")}`, "# Root\n"),
+    };
+    for (const key of keys) files[`${key}.md`] = ticket("type: change\nstatus: idea", `# ${key}\n`);
+    const cwd = await workspace(files);
+    expect((await tt(cwd, "export", `--root=${root}`)).code).toBe(0);
+    const graph = mermaid(await read(cwd, "end.tree.md"));
+    const lines = graph.split("\n");
+    expectGraphReferences(graph);
+    expect(lines).toContain('end_node("Root<br/>⚫")');
+    expect(lines).toContain('docs_end("docs/end.tt<br/>⚫")');
+    expect(lines).toContain('docs_end_node("docs/end_node.tt<br/>⚫")');
+    for (const word of keywords) expect(lines).toContain(`${word}_node("docs/${word}.tt<br/>⚫")`);
   });
 
   test("labels nodes with the title and the status icon on its own line, and links their files", async () => {
