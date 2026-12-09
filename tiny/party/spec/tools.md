@@ -33,6 +33,7 @@ so scripts can chain calls, such as starting several members or messaging them i
 - A session belongs to at most one party, so no tool takes a party argument.
 - Members are addressed by their party name, such as `olga`, not by session ID.
   Names are unique within a party and stable for its lifetime.
+  `lead` and `all` are reserved for addressing, so `join` refuses them.
 - `join` starts a new top-level session running the agent with its configured permissions and model.
   Adding existing sessions is not supported yet.
 - `message` on `join` is required and delivered as the new member's first party message, so it starts working.

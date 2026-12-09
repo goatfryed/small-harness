@@ -129,11 +129,12 @@ describe.todo("join", () => {
     await toolError(lead("join", { name: "olga", agent: "build", message: "Go." }));
   });
 
-  test("refuses a name already in the party, including the lead's", async () => {
+  test("refuses a name already in the party, and the reserved names `lead` and `all`", async () => {
     const { lead } = await partyWith("olga");
 
     await toolError(lead("join", { name: "olga", agent: "build", message: "Go." }));
     await toolError(lead("join", { name: "lead", agent: "build", message: "Go." }));
+    await toolError(lead("join", { name: "all", agent: "build", message: "Go." }));
   });
 });
 

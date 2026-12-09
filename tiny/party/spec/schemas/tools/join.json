@@ -11,8 +11,8 @@
     "properties": {
       "name": {
         "type": "string",
-        "pattern": "^[a-z][a-z0-9-]*$",
-        "description": "Member name, unique in the party, such as `olga`."
+        "pattern": "^(?!(lead|all)$)[a-z][a-z0-9-]*$",
+        "description": "Member name, unique in the party, such as `olga`. `lead` and `all` are reserved."
       },
       "agent": {
         "type": "string",
