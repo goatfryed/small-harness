@@ -233,9 +233,15 @@ async function check(input: unknown, cwd: string, config: Config): Promise<{ fin
 }
 
 const classDefs = [
-  "idea fill:#ddd,stroke:#888", "ready fill:#bde0fe,stroke:#258", "in_progress fill:#ffd09a,stroke:#a60",
-  "failed fill:#f99,stroke:#a00", "done fill:#bde8bd,stroke:#282", "cancelled fill:#eee,stroke:#999,stroke-dasharray: 5 5,opacity:0.6",
-  "attention stroke:#e5b800,stroke-width:4px", "escalation stroke:#d22,stroke-width:4px", "confirmed stroke:#292,stroke-width:4px",
+  "idea fill:#1A1A1A,stroke:#777D89,stroke-width:2px",
+  "ready fill:#1E2D3C,stroke:#6495C4,stroke-width:2px",
+  "in_progress fill:#352719,stroke:#FF850A,stroke-width:2px",
+  "failed fill:#3A1A1E,stroke:#B83A48,stroke-width:2px",
+  "done fill:#1B3029,stroke:#2D936C,stroke-width:2px",
+  "cancelled fill:#111111,stroke:#555555,stroke-width:2px,stroke-dasharray:4 4,color:#888888",
+  "attention stroke:#E0B000,stroke-width:6px",
+  "escalation stroke:#B83A48,stroke-width:6px",
+  "confirmed stroke:#2D936C,stroke-width:6px",
 ];
 
 export async function exportTree(ref: string, options: ToolOptions): Promise<string> {
