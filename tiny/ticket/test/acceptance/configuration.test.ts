@@ -1,0 +1,50 @@
+import { describe, expect, test } from "bun:test";
+import { callTool, config, keys, ticket, toolError, workspace } from "./harness.ts";
+
+const one = ticket("type: change\nstatus: open", "# One\n");
+
+describe("configuration", () => {
+  test.each([".tiny-ticket.yaml", "tiny-ticket.config.yaml", ".config/tiny-ticket.yaml"])(
+    "is read from %s in the working directory",
+    async (name) => {
+      const cwd = await workspace({ [name]: config(["docs/**"]), "docs/one.tt.md": one });
+
+      expect(keys(await callTool("query", {}, { cwd }))).toEqual(["docs/one.tt"]);
+    },
+  );
+
+  test("paths in .config/tiny-ticket.yaml are relative to the working directory, not to .config", async () => {
+    const cwd = await workspace({
+      ".config/tiny-ticket.yaml": config(["docs/**"]),
+      "docs/one.tt.md": one,
+      ".config/docs/two.tt.md": one,
+    });
+
+    expect(keys(await callTool("query", {}, { cwd }))).toEqual(["docs/one.tt"]);
+  });
+
+  test("a missing configuration is an error", async () => {
+    const cwd = await workspace({ "docs/one.tt.md": one });
+
+    await toolError(callTool("query", {}, { cwd }));
+    await toolError(callTool("create", { key: "docs/two", type: "change", status: "open", body: "" }, { cwd }));
+  });
+
+  test("parent directories are not searched", async () => {
+    const root = await workspace({ ".tiny-ticket.yaml": config(["**"]), "sub/one.tt.md": one });
+
+    await toolError(callTool("query", {}, { cwd: `${root}/sub` }));
+  });
+
+  test("several configuration files are an error naming them", async () => {
+    const cwd = await workspace({
+      ".tiny-ticket.yaml": config(["docs/**"]),
+      ".config/tiny-ticket.yaml": config(["docs/**"]),
+      "docs/one.tt.md": one,
+    });
+
+    const error = await toolError(callTool("query", {}, { cwd }));
+    expect(error.message).toContain(".tiny-ticket.yaml");
+    expect(error.message).toContain(".config/tiny-ticket.yaml");
+  });
+});
