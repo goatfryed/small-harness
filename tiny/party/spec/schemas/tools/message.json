@@ -1,25 +1,37 @@
 {
   "name": "message",
-  "description": "Message party members: one member by name, `lead`, or `all`. Delivered framed as `[party {party} from {you}]`. Reply to party messages with this tool, not in your own turn.",
+  "description": "Message party members: one member by name, `lead`, or `all`. Delivered framed as `[party {party} from {you}]`, after the recipient's current turn; an idle recipient starts working on it. Reply to party messages with this tool, not in your own turn.",
   "inputSchema": {
     "type": "object",
-    "required": ["to", "text"],
+    "required": [
+      "to",
+      "text"
+    ],
     "properties": {
-      "to": { "type": "string", "description": "Member name, `lead`, or `all` (everyone except you)." },
-      "text": { "type": "string", "minLength": 1 },
-      "mode": {
-        "enum": ["queue", "steer", "interrupt", "park"],
-        "default": "queue",
-        "description": "`queue`: after the target's current turn, waking it if idle. `steer`: at its next model call. `interrupt`: abort its run, then deliver. `park`: deliver on its next run without waking it."
+      "to": {
+        "type": "string",
+        "description": "Member name, `lead`, or `all` (everyone except you)."
+      },
+      "text": {
+        "type": "string",
+        "minLength": 1
       }
     },
     "additionalProperties": false
   },
   "outputSchema": {
     "type": "object",
-    "required": ["delivered"],
+    "required": [
+      "delivered"
+    ],
     "properties": {
-      "delivered": { "type": "array", "items": { "type": "string" }, "description": "Names of the members the message was admitted to." }
+      "delivered": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Names of the members the message was admitted to."
+      }
     },
     "additionalProperties": false
   }

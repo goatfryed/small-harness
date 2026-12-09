@@ -5,7 +5,7 @@ Each tool is specified in [schemas/tools/](schemas/tools) in MCP tool shape: `na
 The shared shapes are [Party](schemas/tools/party.schema.json) and [Member](schemas/tools/member.schema.json).
 This document describes the behavior the schemas cannot express.
 
-> **Status:** draft.
+> **Status:** draft. MVP: `form`, `join`, `message`, `members`; `remove` and `disband` follow.
 
 ## Tools
 
@@ -13,7 +13,7 @@ This document describes the behavior the schemas cannot express.
 | --- | --- | --- |
 | [`form`](schemas/tools/form.json) `({ name, objective? })` → Party | Any session not in a party | Form a party; the caller becomes its lead. |
 | [`join`](schemas/tools/join.json) `({ name, agent, message, model? })` → Member | Lead | Start a new session as a member, working on `message`. |
-| [`message`](schemas/tools/message.json) `({ to, text, mode? })` → `{ delivered }` | Member | Message one member, the lead, or all members. |
+| [`message`](schemas/tools/message.json) `({ to, text })` → `{ delivered }` | Member | Message one member, the lead, or all members. |
 | [`members`](schemas/tools/members.json) `()` → Party | Member | Who is in the party, and whether each is idle, running, or blocked. |
 | [`remove`](schemas/tools/remove.json) `({ member?, reason? })` → Party | Lead, or a member for itself | Remove a member, or leave; the session stays. |
 | [`disband`](schemas/tools/disband.json) `({ reason? })` → `{ party }` | Lead | End the party; sessions stay. |
@@ -44,10 +44,23 @@ so scripts can chain calls, such as starting several members or messaging them i
 
 ## Messages
 
-- Delivered as a user turn framed `[party {party} from {member}]`, followed by the text.
-  A system reminder tells party members what the frame means and how to reply.
+- `message` delivers through OpenCode's synthetic messages: input the model reads as user input that the developer did not type.
+  The text is framed `[party {party} from {member}]`; a system reminder tells party members what the frame means and how to reply.
+- Delivery waits for the recipient's current turn to end; an idle recipient is resumed and starts working on it.
+  Other delivery modes, such as steering into a running turn, come later.
 - `to` is a member name, `lead`, or `all` (every member except the sender).
-- `mode` follows OpenCode delivery semantics:
-  `queue` (default) after the target's current turn, waking it if idle;
-  `steer` at its next model call; `interrupt` aborts its run first; `park` without waking it.
+- `join` sends its `message` as a normal prompt: it is the new member's first turn and assignment.
 - Messages to sessions outside the party are refused.
+
+## Metadata
+
+The plugin records the party in OpenCode metadata under the key `tinyparty`, so people and tooling can tell party
+sessions and party messages apart. It keeps other metadata keys as they are.
+
+- **Lead session** (`session.metadata.tinyparty`), the source of truth for the party:
+  `{ "role": "lead", "party": name, "objective"?: text, "members": [{ "name", "session", "agent" }] }`, members in join order.
+- **Member session**: `{ "role": "member", "party": name, "name": its name, "lead": lead session ID }`.
+  If lead and member disagree, the lead's list wins.
+- **Party messages**, on the `join` prompt and every `message`:
+  `metadata.tinyparty = { "party": name, "from": sender name, "fromSession": sender session ID, "to": as given }`,
+  and for synthetic messages the `description` `party {party}: message from {member}`.
