@@ -65,7 +65,7 @@ describe("tt export", () => {
     const text = await read(cwd, "docs/goal/objective.tree.md");
 
     expect(text).toStartWith("# Ship the goal\n");
-    expect(mermaid(text)).toStartWith("flowchart");
+    expect(mermaid(text)).toStartWith("---\nconfig:\n  layout: elk\n---\nflowchart TD\n");
   });
 
   test("includes the root and its transitive dependencies, not unrelated tickets", async () => {

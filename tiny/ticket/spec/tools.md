@@ -200,7 +200,17 @@ into one Markdown file beside the root: the root's path with `.tt` replaced by `
 such as `docs/work/x/objective.tt.md` → `docs/work/x/objective.tree.md`. It overwrites that file and prints its path.
 `md` is the only format so far.
 
-The file has a `#` heading with the root's title, a Mermaid flowchart, and a nested list:
+The file has a `#` heading with the root's title, a Mermaid flowchart, and a nested list.
+The diagram starts with Mermaid frontmatter selecting the ELK layout, then `flowchart TD`:
+
+```
+---
+config:
+  layout: elk
+---
+flowchart TD
+```
+
 
 - **Nodes**: one per ticket, id = its key with every character but letters, digits, and `_` replaced by `_`,
   label = title (or key without a title), then the status icon on its own line: `id("Title<br/>🟠")`.
