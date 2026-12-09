@@ -97,7 +97,7 @@ describe("tt export", () => {
     expect(graph).not.toContain(id(OUTSIDE));
   });
 
-  test("uses shortest unique endings, preserves hyphens and resolves sanitized collisions", async () => {
+  test("uses shortest unique endings, normalizes paths and resolves collisions", async () => {
     const root = "docs/ids/root.tt";
     const keys = ["docs/ids/a/task.tt", "docs/ids/b/task.tt", "docs/ids/design-draft.tt",
       "docs/ids/a-b/x.tt", "docs/ids/a-b_x.tt", "docs/ids/a.b.tt", "docs/ids/a_b.tt",
@@ -112,9 +112,9 @@ describe("tt export", () => {
     const lines = graph.split("\n");
     expectGraphReferences(graph);
     for (const [key, ending] of [
-      [keys[0], "a_task"], [keys[1], "b_task"], [keys[2], "design-draft"],
-      [keys[3], "x"], [keys[4], "a-b_x"],
-      [keys[5], "docs_ids_a_b"], [keys[6], "docs_ids_a_b_3"],
+      [keys[0], "a_task"], [keys[1], "b_task"], [keys[2], "design_draft"],
+      [keys[3], "x"], [keys[4], "a_b_x"],
+      [keys[5], "0docs_ids_a_b"], [keys[6], "1docs_ids_a_b"],
       [keys[7], "one_a_b"], [keys[8], "two_a_b"], [keys[9], "c_b"], [keys[10], "docs_ids_a_b_2"],
     ]) {
       const node = `tt_${ending}`;
@@ -123,6 +123,42 @@ describe("tt export", () => {
       expect(lines).toContain(`click ${node} "${key!.replace(/^docs\/ids\//, "").replace(/^docs\/(one|two)\//, "../$1/")}.md"`);
       expect(lines.find((line) => line.endsWith(" idea"))?.split(" ")[1]?.split(",")).toContain(node);
     }
+  });
+
+  test("numbers every fully colliding path in key order, without numbering distinct paths", async () => {
+    const root = "root.tt";
+    const keys = ["foo/bar bar.tt", "foo/bar---bar.tt", "baz/bar___bar.tt"];
+    const files: Record<string, string> = {
+      ".tiny-ticket.yaml": `paths: ["**"]\n${STATUSES}`,
+      [`${root}.md`]: ticket(`type: change\nstatus: idea\ndependencies:\n${keys.map((key) => `  - "[[${key}]]"`).join("\n")}`, "# Root\n"),
+    };
+    for (const key of keys) files[`${key}.md`] = ticket("type: change\nstatus: idea", `# ${key}\n`);
+    const cwd = await workspace(files);
+    expect((await tt(cwd, "export", `--root=${root}`)).code).toBe(0);
+    const graph = mermaid(await read(cwd, "root.tree.md"));
+    const lines = graph.split("\n");
+    expectGraphReferences(graph);
+    expect(lines).toContain('tt_0foo_bar_bar("foo/bar bar.tt<br/>⚫")');
+    expect(lines).toContain('tt_1foo_bar_bar("foo/bar---bar.tt<br/>⚫")');
+    expect(lines).toContain('tt_baz_bar_bar("baz/bar___bar.tt<br/>⚫")');
+  });
+
+  test("skips numbered IDs reserved by natural IDs", async () => {
+    const root = "root.tt";
+    const keys = ["foo/bar bar.tt", "foo/bar---bar.tt", "0foo_bar_bar.tt"];
+    const files: Record<string, string> = {
+      ".tiny-ticket.yaml": `paths: ["**"]\n${STATUSES}`,
+      [`${root}.md`]: ticket(`type: change\nstatus: idea\ndependencies:\n${keys.map((key) => `  - "[[${key}]]"`).join("\n")}`, "# Root\n"),
+    };
+    for (const key of keys) files[`${key}.md`] = ticket("type: change\nstatus: idea", `# ${key}\n`);
+    const cwd = await workspace(files);
+    expect((await tt(cwd, "export", `--root=${root}`)).code).toBe(0);
+    const graph = mermaid(await read(cwd, "root.tree.md"));
+    const lines = graph.split("\n");
+    expectGraphReferences(graph);
+    expect(lines).toContain('tt_1foo_bar_bar("foo/bar bar.tt<br/>⚫")');
+    expect(lines).toContain('tt_2foo_bar_bar("foo/bar---bar.tt<br/>⚫")');
+    expect(lines).toContain('tt_0foo_bar_bar("0foo_bar_bar.tt<br/>⚫")');
   });
 
   test("shortens against exported tickets only and handles one key ending in another", async () => {
@@ -162,7 +198,7 @@ describe("tt export", () => {
     expect(lines).toContain('tt_end("Root<br/>⚫")');
     expect(lines).toContain('tt_docs_end("docs/end.tt<br/>⚫")');
     expect(lines).toContain('tt_end_node("docs/end_node.tt<br/>⚫")');
-    for (const word of keywords) expect(lines).toContain(`tt_${word}("docs/${word}.tt<br/>⚫")`);
+    for (const word of keywords) expect(lines).toContain(`tt_${word.replace(/[^A-Za-z0-9]+/g, "_")}("docs/${word}.tt<br/>⚫")`);
   });
 
   test("labels nodes with the title and the status icon on its own line, and links their files", async () => {

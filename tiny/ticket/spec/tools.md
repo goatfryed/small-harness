@@ -215,11 +215,13 @@ flowchart RL
 - **Nodes**: one per ticket.
   Remove `.tt` from each key, then choose its shortest whole-segment path ending
   unique among the exported keys; use the full key if no ending is unique.
-  Replace characters other than ASCII letters, digits, `_`, and `-` with `_`.
+  Replace characters other than ASCII letters and digits with `_`,
+  then collapse each run of underscores to one underscore.
   Prefix the result with `tt_` so it cannot be interpreted as Mermaid syntax.
   If resulting IDs collide, lengthen each colliding ending by one segment and repeat.
-  If full paths still collide after replacement, append `_2`, `_3`, and so on,
-  in key order, skipping IDs already in use.
+  If full paths still collide after normalization, number every member of that group
+  in key order, starting at zero immediately after `tt_` with no additional separator.
+  Skip numbered IDs already used or reserved by a natural ID.
   The label is the title (or key without a title), then the status icon on its own line: `id("Title<br/>🟠")`.
   Each node links to its file: `click id "{path relative to the tree file}"`.
 - **Edges** point from the prerequisite to the dependent, as in a plan:

@@ -251,7 +251,7 @@ function nodeIds(tickets: Ticket[]): Map<string, string> {
     while (entry.length < entry.parts.length && entries.some((other) =>
       other !== entry && other.parts.slice(-entry.length).join("/") === ending(entry))) entry.length++;
   }
-  const candidate = (entry: typeof entries[number]) => `tt_${ending(entry).replace(/[^A-Za-z0-9_-]/g, "_")}`;
+  const candidate = (entry: typeof entries[number]) => `tt_${ending(entry).replace(/[^A-Za-z0-9]+/g, "_")}`;
   while (true) {
     const counts = new Map<string, number>();
     for (const entry of entries) counts.set(candidate(entry), (counts.get(candidate(entry)) ?? 0) + 1);
@@ -265,14 +265,18 @@ function nodeIds(tickets: Ticket[]): Map<string, string> {
     if (!changed) break;
   }
   const reserved = new Set(entries.map(candidate));
+  const counts = new Map<string, number>();
+  for (const entry of entries) counts.set(candidate(entry), (counts.get(candidate(entry)) ?? 0) + 1);
+  const next = new Map<string, number>();
   const used = new Set<string>();
   const result = new Map<string, string>();
   for (const entry of entries.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0)) {
     const base = candidate(entry);
     let id = base;
-    if (used.has(id)) {
-      let suffix = 2;
-      do { id = `${base}_${suffix++}`; } while (used.has(id) || reserved.has(id));
+    if (counts.get(base)! > 1) {
+      let index = next.get(base) ?? 0;
+      do { id = `tt_${index++}${base.slice(3)}`; } while (used.has(id) || reserved.has(id));
+      next.set(base, index);
     }
     used.add(id);
     result.set(entry.key, id);
