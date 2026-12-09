@@ -244,6 +244,42 @@ const classDefs = [
   "confirmed stroke:#2D936C,stroke-width:6px",
 ];
 
+function nodeIds(tickets: Ticket[]): Map<string, string> {
+  const entries = tickets.map(({ key }) => ({ key, parts: key.slice(0, -3).split("/"), length: 1 }));
+  const ending = (entry: typeof entries[number]) => entry.parts.slice(-entry.length).join("/");
+  for (const entry of entries) {
+    while (entry.length < entry.parts.length && entries.some((other) =>
+      other !== entry && other.parts.slice(-entry.length).join("/") === ending(entry))) entry.length++;
+  }
+  const candidate = (entry: typeof entries[number]) => ending(entry).replace(/[^A-Za-z0-9_-]/g, "_");
+  while (true) {
+    const counts = new Map<string, number>();
+    for (const entry of entries) counts.set(candidate(entry), (counts.get(candidate(entry)) ?? 0) + 1);
+    let changed = false;
+    for (const entry of entries) {
+      if (counts.get(candidate(entry))! > 1 && entry.length < entry.parts.length) {
+        entry.length++;
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  const reserved = new Set(entries.map(candidate));
+  const used = new Set<string>();
+  const result = new Map<string, string>();
+  for (const entry of entries.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0)) {
+    const base = candidate(entry);
+    let id = base;
+    if (used.has(id)) {
+      let suffix = 2;
+      do { id = `${base}_${suffix++}`; } while (used.has(id) || reserved.has(id));
+    }
+    used.add(id);
+    result.set(entry.key, id);
+  }
+  return result;
+}
+
 export async function exportTree(ref: string, options: ToolOptions): Promise<string> {
   const config = await configuration(options.cwd);
   const all = await tickets(options.cwd, config.paths);
@@ -254,12 +290,11 @@ export async function exportTree(ref: string, options: ToolOptions): Promise<str
   const root = matches[0]!;
   const output = root.path.replace(/\.tt\.md$/, ".tree.md");
   const byKey = new Map(all.map((ticket) => [ticket.key, ticket]));
-  const id = (ticket: Ticket) => ticket.key.replace(/[^A-Za-z0-9_]/g, "_");
   const status = (ticket: Ticket) => ticket.status !== null && Object.hasOwn(config.statuses, ticket.status) ? config.statuses[ticket.status] : undefined;
   const icon = (ticket: Ticket) => status(ticket)?.icon ?? "❔";
   const link = (ticket: Ticket) => relative(dirname(output), ticket.path).replaceAll("\\", "/");
   const nodes = new Map<string, Ticket>();
-  const edges: string[] = [];
+  const edges: { child: Ticket; parent: Ticket; blocked: boolean }[] = [];
   const list: string[] = [];
   const visit = (ticket: Ticket, depth: number) => {
     list.push(`${"  ".repeat(depth)}- ${icon(ticket)} [${ticket.title ?? ticket.key}](${link(ticket)})`);
@@ -268,11 +303,13 @@ export async function exportTree(ref: string, options: ToolOptions): Promise<str
     for (const dep of ticket.dependencies ?? []) {
       const child = byKey.get(dep.key);
       if (!child) continue;
-      edges.push(`${id(child)} ${child.blocks?.some((block) => block.key === ticket.key) ? "-->" : "-.->"} ${id(ticket)}`);
+      edges.push({ child, parent: ticket, blocked: child.blocks?.some((block) => block.key === ticket.key) ?? false });
       visit(child, depth + 1);
     }
   };
   visit(root, 0);
+  const ids = nodeIds([...nodes.values()]);
+  const id = (ticket: Ticket) => ids.get(ticket.key)!;
   const classes = new Map<string, string[]>();
   for (const ticket of nodes.values()) for (const cls of status(ticket)?.["mmd-class"] ?? []) {
     const group = classes.get(cls) ?? [];
@@ -285,7 +322,9 @@ export async function exportTree(ref: string, options: ToolOptions): Promise<str
   ]);
   const attention = new Set(["attention", "escalation", "confirmed"]);
   const assignments = [...classes].sort(([a], [b]) => Number(attention.has(a)) - Number(attention.has(b)));
-  const graph = ["---", "config:", "  layout: elk", "---", "flowchart TD", ...lines, ...edges, ...assignments.map(([cls, ids]) => `class ${ids.join(",")} ${cls}`), ...classDefs.map((def) => `classDef ${def}`)];
+  const graph = ["---", "config:", "  layout: elk", "---", "flowchart RL", ...lines,
+    ...edges.map(({ child, parent, blocked }) => `${id(child)} ${blocked ? "-->" : "-.->"} ${id(parent)}`),
+    ...assignments.map(([cls, ids]) => `class ${ids.join(",")} ${cls}`), ...classDefs.map((def) => `classDef ${def}`)];
   await writeFile(join(options.cwd, output), `# ${root.title ?? root.key}\n\n\`\`\`mermaid\n${graph.join("\n")}\n\`\`\`\n\n${list.join("\n")}\n`);
   return output;
 }

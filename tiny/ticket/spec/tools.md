@@ -201,19 +201,25 @@ such as `docs/work/x/objective.tt.md` → `docs/work/x/objective.tree.md`. It ov
 `md` is the only format so far.
 
 The file has a `#` heading with the root's title, a Mermaid flowchart, and a nested list.
-The diagram starts with Mermaid frontmatter selecting the ELK layout, then `flowchart TD`:
+The diagram starts with Mermaid frontmatter selecting the ELK layout, then `flowchart RL`:
 
 ```
 ---
 config:
   layout: elk
 ---
-flowchart TD
+flowchart RL
 ```
 
 
-- **Nodes**: one per ticket, id = its key with every character but letters, digits, and `_` replaced by `_`,
-  label = title (or key without a title), then the status icon on its own line: `id("Title<br/>🟠")`.
+- **Nodes**: one per ticket.
+  Remove `.tt` from each key, then choose its shortest whole-segment path ending
+  unique among the exported keys; use the full key if no ending is unique.
+  Replace characters other than ASCII letters, digits, `_`, and `-` with `_`.
+  If resulting IDs collide, lengthen each colliding ending by one segment and repeat.
+  If full paths still collide after replacement, append `_2`, `_3`, and so on,
+  in key order, skipping IDs already in use.
+  The label is the title (or key without a title), then the status icon on its own line: `id("Title<br/>🟠")`.
   Each node links to its file: `click id "{path relative to the tree file}"`.
 - **Edges** point from the prerequisite to the dependent, as in a plan:
   `dep -.-> dependent` for a dependency only, `dep --> dependent` when `dep` also blocks `dependent`.

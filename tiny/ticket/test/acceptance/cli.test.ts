@@ -37,7 +37,7 @@ function board(extra: Record<string, string> = {}) {
   });
 }
 
-const id = (key: string) => key.replace(/[^A-Za-z0-9_]/g, "_");
+const id = (key: string) => ({ [ROOT]: "objective", [API]: "api_change", [CLI]: "cli_change", [OUTSIDE]: "unrelated" })[key]!;
 const mermaid = (text: string) => /```mermaid\n([\s\S]*?)\n```/.exec(text)?.[1] ?? "";
 
 describe("tt export", () => {
@@ -65,7 +65,7 @@ describe("tt export", () => {
     const text = await read(cwd, "docs/goal/objective.tree.md");
 
     expect(text).toStartWith("# Ship the goal\n");
-    expect(mermaid(text)).toStartWith("---\nconfig:\n  layout: elk\n---\nflowchart TD\n");
+    expect(mermaid(text)).toStartWith("---\nconfig:\n  layout: elk\n---\nflowchart RL\n");
   });
 
   test("includes the root and its transitive dependencies, not unrelated tickets", async () => {
@@ -78,6 +78,31 @@ describe("tt export", () => {
     expect(graph).toContain(`${id(API)}(`);
     expect(graph).not.toContain(id(ROOT));
     expect(graph).not.toContain(id(OUTSIDE));
+  });
+
+  test("uses shortest unique endings, preserves hyphens and resolves sanitized collisions", async () => {
+    const root = "docs/ids/root.tt";
+    const keys = ["docs/ids/a/task.tt", "docs/ids/b/task.tt", "docs/ids/design-draft.tt",
+      "docs/ids/a-b/x.tt", "docs/ids/a-b_x.tt", "docs/ids/a.b.tt", "docs/ids/a_b.tt",
+      "docs/one/a/b.tt", "docs/two/a_b.tt", "docs/ids/c/b.tt", "docs/ids/docs_ids_a_b_2.tt"];
+    const files: Record<string, string> = {
+      [`${root}.md`]: ticket(`type: change\nstatus: idea\ndependencies:\n${keys.map((key) => `  - "[[${key}]]"`).join("\n")}`, "# Root\n"),
+    };
+    for (const key of keys) files[`${key}.md`] = ticket("type: change\nstatus: idea", `# ${key}\n`);
+    const cwd = await board(files);
+    expect((await tt(cwd, "export", `--root=${root}`)).code).toBe(0);
+    const graph = mermaid(await read(cwd, "docs/ids/root.tree.md"));
+    for (const [key, node] of [
+      [keys[0], "a_task"], [keys[1], "b_task"], [keys[2], "design-draft"],
+      [keys[3], "x"], [keys[4], "a-b_x"],
+      [keys[5], "docs_ids_a_b"], [keys[6], "docs_ids_a_b_3"],
+      [keys[7], "one_a_b"], [keys[8], "two_a_b"], [keys[9], "c_b"], [keys[10], "docs_ids_a_b_2"],
+    ]) {
+      expect(graph).toContain(`${node}("${key}<br/>⚫")`);
+      expect(graph).toContain(`${node} -.-> root`);
+      expect(graph).toContain(`click ${node} "`);
+      expect(graph.split("\n").find((line) => line.endsWith(" idea"))?.split(" ")[1]?.split(",")).toContain(node);
+    }
   });
 
   test("labels nodes with the title and the status icon on its own line, and links their files", async () => {
