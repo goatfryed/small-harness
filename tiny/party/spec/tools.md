@@ -44,12 +44,12 @@ so scripts can chain calls, such as starting several members or messaging them i
 
 ## Messages
 
-- `message` delivers through OpenCode's synthetic messages: input the model reads as user input that the developer did not type.
+- Party messages, including the first one from `join`, are OpenCode synthetic messages: input the model reads as user input that the developer did not type.
   The text is framed `[party {party} from {member}]`; a system reminder tells party members what the frame means and how to reply.
 - Delivery waits for the recipient's current turn to end; an idle recipient is resumed and starts working on it.
   Other delivery modes, such as steering into a running turn, come later.
 - `to` is a member name, `lead`, or `all` (every member except the sender).
-- `join` sends its `message` as a normal prompt: it is the new member's first turn and assignment.
+- `join` delivers its `message` the same way: the new member starts working on it as its first party message.
 - Messages to sessions outside the party are refused.
 
 ## Metadata
@@ -61,6 +61,6 @@ sessions and party messages apart. It keeps other metadata keys as they are.
   `{ "role": "lead", "party": name, "objective"?: text, "members": [{ "name", "session", "agent" }] }`, members in join order.
 - **Member session**: `{ "role": "member", "party": name, "name": its name, "lead": lead session ID }`.
   If lead and member disagree, the lead's list wins.
-- **Party messages**, on the `join` prompt and every `message`:
+- **Party messages**, the `join` message and every `message`:
   `metadata.tinyparty = { "party": name, "from": sender name, "fromSession": sender session ID, "to": as given }`,
-  and for synthetic messages the `description` `party {party}: message from {member}`.
+  and the `description` `party {party}: message from {member}`.
