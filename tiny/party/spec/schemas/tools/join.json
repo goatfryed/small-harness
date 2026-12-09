@@ -11,12 +11,17 @@
     "properties": {
       "name": {
         "type": "string",
-        "pattern": "^[a-z][a-z0-9-]*$",
-        "description": "Member name, unique in the party, such as `olga`."
+        "pattern": "^(?!(lead|all)$)[a-z][a-z0-9-]*$",
+        "description": "Member name, unique in the party, such as `olga`. `lead` and `all` are reserved."
       },
       "agent": {
         "type": "string",
         "description": "OpenCode agent ID for the new session."
+      },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Short title for the new session, such as `implement the CLI`. The session is titled `{party}/{name} - {title}`, or `{party}/{name}` without it."
       },
       "model": {
         "type": "object",
