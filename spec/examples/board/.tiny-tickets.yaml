@@ -1,0 +1,3 @@
+# Run tiny-tickets from this folder; keys and links are relative to it.
+paths:
+  - "**"

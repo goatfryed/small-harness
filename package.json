@@ -1,0 +1,19 @@
+{
+  "name": "tiny-tickets",
+  "description": "A kanban board of markdown files: the ticket tool contract, a core and CLI, and an MCP server.",
+  "type": "module",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goatfryed/tiny-tickets.git"
+  },
+  "scripts": {
+    "test": "bun test",
+    "test:acceptance": "bun test --todo test/acceptance",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "ajv": "^8.20.0"
+  }
+}
