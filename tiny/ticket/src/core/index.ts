@@ -285,7 +285,7 @@ export async function exportTree(ref: string, options: ToolOptions): Promise<str
   ]);
   const attention = new Set(["attention", "escalation", "confirmed"]);
   const assignments = [...classes].sort(([a], [b]) => Number(attention.has(a)) - Number(attention.has(b)));
-  const graph = ["flowchart TD", ...lines, ...edges, ...assignments.map(([cls, ids]) => `class ${ids.join(",")} ${cls}`), ...classDefs.map((def) => `classDef ${def}`)];
+  const graph = ["---", "config:", "  layout: elk", "---", "flowchart TD", ...lines, ...edges, ...assignments.map(([cls, ids]) => `class ${ids.join(",")} ${cls}`), ...classDefs.map((def) => `classDef ${def}`)];
   await writeFile(join(options.cwd, output), `# ${root.title ?? root.key}\n\n\`\`\`mermaid\n${graph.join("\n")}\n\`\`\`\n\n${list.join("\n")}\n`);
   return output;
 }
