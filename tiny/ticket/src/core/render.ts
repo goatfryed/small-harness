@@ -2,6 +2,9 @@ import { dirname, relative } from "node:path";
 import type { Ticket } from "./index.ts";
 
 type Statuses = Record<string, { "mmd-class": string[]; icon: string }>;
+type IdEntry = { key: string; parts: string[]; length: number };
+type Edge = { child: Ticket; parent: Ticket; blocked: boolean };
+type Tree = { nodes: Ticket[]; edges: Edge[]; items: { ticket: Ticket; depth: number }[] };
 
 const classDefs = [
   "idea fill:#1A1A1A,stroke:#777D89,stroke-width:2px",
@@ -15,37 +18,61 @@ const classDefs = [
   "confirmed stroke:#2D936C,stroke-width:6px",
 ];
 
-function nodeIds(tickets: Ticket[]): Map<string, string> {
+function ending(entry: IdEntry): string {
+  return entry.parts.slice(-entry.length).join("/");
+}
+
+function normalizedId(entry: IdEntry): string {
+  return `tt_${ending(entry).replace(/[^A-Za-z0-9]+/g, "_")}`;
+}
+
+function shortestEndings(tickets: Ticket[]): IdEntry[] {
   const entries = tickets.map(({ key }) => ({ key, parts: key.slice(0, -3).split("/"), length: 1 }));
-  const ending = (entry: typeof entries[number]) => entry.parts.slice(-entry.length).join("/");
+
   for (const entry of entries) {
     while (entry.length < entry.parts.length && entries.some((other) =>
       other !== entry && other.parts.slice(-entry.length).join("/") === ending(entry))) {
       entry.length++;
     }
   }
-  const candidate = (entry: typeof entries[number]) => `tt_${ending(entry).replace(/[^A-Za-z0-9]+/g, "_")}`;
+  return entries;
+}
+
+function countIds(entries: IdEntry[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const entry of entries) {
+    const id = normalizedId(entry);
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function lengthenCollisions(entries: IdEntry[]): void {
   while (true) {
-    const counts = new Map<string, number>();
-    for (const entry of entries) counts.set(candidate(entry), (counts.get(candidate(entry)) ?? 0) + 1);
+    const counts = countIds(entries);
     let changed = false;
+
     for (const entry of entries) {
-      if (counts.get(candidate(entry))! > 1 && entry.length < entry.parts.length) {
+      if (counts.get(normalizedId(entry))! > 1 && entry.length < entry.parts.length) {
         entry.length++;
         changed = true;
       }
     }
-    if (!changed) break;
+    if (!changed) return;
   }
-  const reserved = new Set(entries.map(candidate));
-  const counts = new Map<string, number>();
-  for (const entry of entries) counts.set(candidate(entry), (counts.get(candidate(entry)) ?? 0) + 1);
+}
+
+function numberCollisions(entries: IdEntry[]): Map<string, string> {
+  const counts = countIds(entries);
+  const reserved = new Set(entries.map(normalizedId));
   const next = new Map<string, number>();
   const used = new Set<string>();
   const result = new Map<string, string>();
+
   for (const entry of entries.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0)) {
-    const base = candidate(entry);
+    const base = normalizedId(entry);
     let id = base;
+
     if (counts.get(base)! > 1) {
       let index = next.get(base) ?? 0;
       do {
@@ -53,60 +80,108 @@ function nodeIds(tickets: Ticket[]): Map<string, string> {
       } while (used.has(id) || reserved.has(id));
       next.set(base, index);
     }
+
     used.add(id);
     result.set(entry.key, id);
   }
   return result;
 }
 
-export function renderTree(root: Ticket, all: Ticket[], statuses: Statuses): string {
-  const output = root.path.replace(/\.tt\.md$/, ".tree.md");
-  const byKey = new Map(all.map((ticket) => [ticket.key, ticket]));
-  const status = (ticket: Ticket) =>
-    ticket.status !== null && Object.hasOwn(statuses, ticket.status) ? statuses[ticket.status] : undefined;
-  const icon = (ticket: Ticket) => status(ticket)?.icon ?? "❔";
-  const link = (ticket: Ticket) => relative(dirname(output), ticket.path).replaceAll("\\", "/");
+function nodeIds(tickets: Ticket[]): Map<string, string> {
+  const entries = shortestEndings(tickets);
+  lengthenCollisions(entries);
+  return numberCollisions(entries);
+}
+
+function walkTree(root: Ticket, tickets: Ticket[]): Tree {
+  const byKey = new Map(tickets.map((ticket) => [ticket.key, ticket]));
   const nodes = new Map<string, Ticket>();
-  const edges: { child: Ticket; parent: Ticket; blocked: boolean }[] = [];
-  const list: string[] = [];
+  const edges: Edge[] = [];
+  const items: Tree["items"] = [];
 
   function visit(ticket: Ticket, depth: number) {
-    list.push(`${"  ".repeat(depth)}- ${icon(ticket)} [${ticket.title ?? ticket.key}](${link(ticket)})`);
+    items.push({ ticket, depth });
     if (nodes.has(ticket.key)) return;
     nodes.set(ticket.key, ticket);
-    for (const dep of ticket.dependencies ?? []) {
-      const child = byKey.get(dep.key);
+
+    for (const dependency of ticket.dependencies ?? []) {
+      const child = byKey.get(dependency.key);
       if (!child) continue;
+
       edges.push({
-        child, parent: ticket,
+        child,
+        parent: ticket,
         blocked: child.blocks?.some((block) => block.key === ticket.key) ?? false,
       });
       visit(child, depth + 1);
     }
   }
-  visit(root, 0);
 
-  const ids = nodeIds([...nodes.values()]);
-  const id = (ticket: Ticket) => ids.get(ticket.key)!;
+  visit(root, 0);
+  return { nodes: [...nodes.values()], edges, items };
+}
+
+function statusFor(ticket: Ticket, statuses: Statuses): Statuses[string] | undefined {
+  return ticket.status !== null && Object.hasOwn(statuses, ticket.status) ? statuses[ticket.status] : undefined;
+}
+
+function iconFor(ticket: Ticket, statuses: Statuses): string {
+  return statusFor(ticket, statuses)?.icon ?? "❔";
+}
+
+function relativeLink(ticket: Ticket, root: Ticket): string {
+  const output = root.path.replace(/\.tt\.md$/, ".tree.md");
+  return relative(dirname(output), ticket.path).replaceAll("\\", "/");
+}
+
+function renderNodes(nodes: Ticket[], ids: Map<string, string>, root: Ticket, statuses: Statuses): string[] {
+  return nodes.flatMap((ticket) => {
+    const id = ids.get(ticket.key)!;
+    const label = (ticket.title ?? ticket.key).replaceAll('"', "&quot;");
+    return [
+      `${id}("${label}<br/>${iconFor(ticket, statuses)}")`,
+      `click ${id} "${relativeLink(ticket, root)}"`,
+    ];
+  });
+}
+
+function renderEdges(edges: Edge[], ids: Map<string, string>): string[] {
+  return edges.map(({ child, parent, blocked }) =>
+    `${ids.get(child.key)!} ${blocked ? "-->" : "-.->"} ${ids.get(parent.key)!}`);
+}
+
+function renderClasses(nodes: Ticket[], ids: Map<string, string>, statuses: Statuses): string[] {
   const classes = new Map<string, string[]>();
-  for (const ticket of nodes.values()) {
-    for (const cls of status(ticket)?.["mmd-class"] ?? []) {
+  for (const ticket of nodes) {
+    for (const cls of statusFor(ticket, statuses)?.["mmd-class"] ?? []) {
       const group = classes.get(cls) ?? [];
-      group.push(id(ticket));
+      group.push(ids.get(ticket.key)!);
       classes.set(cls, group);
     }
   }
-  const lines = [...nodes.values()].flatMap((ticket) => [
-    `${id(ticket)}("${(ticket.title ?? ticket.key).replaceAll('"', "&quot;")}<br/>${icon(ticket)}")`,
-    `click ${id(ticket)} "${link(ticket)}"`,
-  ]);
+
   const attention = new Set(["attention", "escalation", "confirmed"]);
   const assignments = [...classes].sort(([a], [b]) => Number(attention.has(a)) - Number(attention.has(b)));
-  const graph = [
-    "---", "config:", "  layout: elk", "---", "flowchart RL", ...lines,
-    ...edges.map(({ child, parent, blocked }) => `${id(child)} ${blocked ? "-->" : "-.->"} ${id(parent)}`),
-    ...assignments.map(([cls, ids]) => `class ${ids.join(",")} ${cls}`),
-    ...classDefs.map((def) => `classDef ${def}`),
+  return [
+    ...assignments.map(([cls, members]) => `class ${members.join(",")} ${cls}`),
+    ...classDefs.map((definition) => `classDef ${definition}`),
   ];
+}
+
+function renderList(items: Tree["items"], root: Ticket, statuses: Statuses): string[] {
+  return items.map(({ ticket, depth }) =>
+    `${"  ".repeat(depth)}- ${iconFor(ticket, statuses)} [${ticket.title ?? ticket.key}](${relativeLink(ticket, root)})`);
+}
+
+export function renderTree(root: Ticket, all: Ticket[], statuses: Statuses): string {
+  const tree = walkTree(root, all);
+  const ids = nodeIds(tree.nodes);
+  const graph = [
+    "---", "config:", "  layout: elk", "---", "flowchart RL",
+    ...renderNodes(tree.nodes, ids, root, statuses),
+    ...renderEdges(tree.edges, ids),
+    ...renderClasses(tree.nodes, ids, statuses),
+  ];
+  const list = renderList(tree.items, root, statuses);
   return `# ${root.title ?? root.key}\n\n\`\`\`mermaid\n${graph.join("\n")}\n\`\`\`\n\n${list.join("\n")}\n`;
 }
