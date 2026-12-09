@@ -15,9 +15,9 @@ export class NotImplementedError extends Error {
 type Relation = { key: string };
 type Ticket = {
   key: string; wikilink: string; path: string; title: string | null;
-  type: string; status: string; assignee: string | null;
-  dependencies: Relation[]; dependents: Relation[]; blocks: Relation[];
-  blockedBy: (Relation & { status: string })[];
+  type: string | null; status: string | null; assignee: string | null;
+  dependencies: Relation[] | null; dependents: Relation[]; blocks: Relation[] | null;
+  blockedBy: (Relation & { status: string | null })[];
 };
 
 function title(body: string): string | null {
@@ -52,25 +52,35 @@ async function configuration(cwd: string): Promise<Bun.Glob[]> {
 }
 
 function summary(path: string, text: string): Ticket {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/.exec(text);
-  if (!match) throw new Error(`Missing frontmatter in ${path}`);
-  const data = Bun.YAML.parse(match[1]!) as Record<string, unknown> | null;
-  if (!data || typeof data.type !== "string" || typeof data.status !== "string" ||
-      (data.assignee != null && typeof data.assignee !== "string")) throw new Error(`Invalid frontmatter in ${path}`);
-  function relations(value: unknown): Relation[] {
-    if (value === undefined) return [];
-    if (!Array.isArray(value) || !value.every((link) => typeof link === "string" && /^\[\[.+\.tt\]\]$/.test(link))) {
-      throw new Error(`Invalid relations in ${path}`);
+  const match = /^---\r?\n([\s\S]*?)^---(?:\r?\n|$)([\s\S]*)$/m.exec(text);
+  let data: Record<string, unknown> | null = {};
+  if (match) {
+    try {
+      const parsed = Bun.YAML.parse(match[1]!);
+      data = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed as Record<string, unknown> : match[1]!.trim() === "" ? {} : null;
+    } catch {
+      data = null;
     }
-    return value.map((link: string) => ({ key: link.slice(2, -2) }));
+  }
+  function relations(field: string): Relation[] | null {
+    if (!data) return null;
+    if (!Object.hasOwn(data, field)) return [];
+    const value = data[field];
+    if (!Array.isArray(value)) return null;
+    return value
+      .filter((link): link is string => typeof link === "string" && /^\[\[[^\]]+\.tt\]\]$/.test(link))
+      .map((link) => ({ key: link.slice(2, -2) }));
   }
   const key = path.slice(0, -3);
   return {
     key, wikilink: `[[${key}]]`, path,
-    title: title(match[2]!),
-    type: data.type, status: data.status, assignee: (data.assignee as string | null | undefined) ?? null,
-    dependencies: relations(data.dependencies), dependents: [],
-    blocks: relations(data.blocks), blockedBy: [],
+    title: title(match ? match[2]! : text),
+    type: typeof data?.type === "string" ? data.type : null,
+    status: typeof data?.status === "string" ? data.status : null,
+    assignee: typeof data?.assignee === "string" ? data.assignee : null,
+    dependencies: relations("dependencies"), dependents: [],
+    blocks: relations("blocks"), blockedBy: [],
   };
 }
 
@@ -84,8 +94,8 @@ async function tickets(cwd: string, paths: Bun.Glob[]): Promise<Ticket[]> {
   const all = await Promise.all([...files].sort().map(async (path) => summary(path, await Bun.file(join(cwd, path)).text())));
   const byKey = new Map(all.map((ticket) => [ticket.key, ticket]));
   for (const ticket of all) {
-    for (const { key } of ticket.dependencies) byKey.get(key)?.dependents.push({ key: ticket.key });
-    for (const { key } of ticket.blocks) byKey.get(key)?.blockedBy.push({ key: ticket.key, status: ticket.status });
+    for (const { key } of ticket.dependencies ?? []) byKey.get(key)?.dependents.push({ key: ticket.key });
+    for (const { key } of ticket.blocks ?? []) byKey.get(key)?.blockedBy.push({ key: ticket.key, status: ticket.status });
   }
   return all;
 }
@@ -96,12 +106,11 @@ function inputObject(input: unknown, allowed: string[]): Record<string, unknown>
   return input as Record<string, unknown>;
 }
 
-function matchesRef(key: string, ref: string, all: Ticket[]): boolean {
+function matchesRef(key: string, ref: string): boolean {
   const unwrapped = ref.startsWith("[[") && ref.endsWith("]]") ? ref.slice(2, -2) : ref;
   if (/[*?[]/.test(unwrapped)) return new Bun.Glob(unwrapped).match(key);
   const normalized = unwrapped.replace(/\.md$/, "").replace(/\.tt$/, "") + ".tt";
-  if (all.some((ticket) => ticket.key === normalized)) return key === normalized;
-  return key.endsWith(`/${normalized}`);
+  return key === normalized || key.endsWith(`/${normalized}`);
 }
 
 async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ tickets: Ticket[] }> {
@@ -116,12 +125,12 @@ async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ 
   }
   const all = await tickets(cwd, paths);
   return { tickets: all.filter((ticket) =>
-    (params.ticket === undefined || (params.ticket as string[]).some((ref) => matchesRef(ticket.key, ref, all))) &&
-    (params.status === undefined || (params.status as string[]).includes(ticket.status)) &&
-    (params.type === undefined || (params.type as string[]).includes(ticket.type)) &&
+    (params.ticket === undefined || (params.ticket as string[]).some((ref) => matchesRef(ticket.key, ref))) &&
+    (params.status === undefined || (ticket.status !== null && (params.status as string[]).includes(ticket.status))) &&
+    (params.type === undefined || (ticket.type !== null && (params.type as string[]).includes(ticket.type))) &&
     (params.assignee === undefined || (params.assignee as (string | null)[]).includes(ticket.assignee)) &&
     (params.blocked === undefined || params.blocked === (ticket.blockedBy.length > 0)) &&
-    (params.blocking === undefined || params.blocking === (ticket.blocks.length > 0))
+    (params.blocking === undefined || params.blocking === ((ticket.blocks?.length ?? 0) > 0))
   ) };
 }
 

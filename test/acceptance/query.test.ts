@@ -155,3 +155,88 @@ describe("query", () => {
     expect(keys(await query({ ticket: ["change"], blocked: true }))).toEqual([FILE_MODEL]);
   });
 });
+
+describe("query ref matching", () => {
+  test("an ending matches the exact key and every ticket it is an ending of", async () => {
+    const cwd = await workspace({
+      ".tiny-tickets.yaml": config(["**"]),
+      "change.tt.md": ticket("type: change\nstatus: open"),
+      "nested/change.tt.md": ticket("type: change\nstatus: open"),
+    });
+
+    expect(keys(await callTool("query", { ticket: ["change"] }, { cwd }))).toEqual(["change.tt", "nested/change.tt"]);
+  });
+});
+
+describe("query reading", () => {
+  const ok = "docs/ok.tt";
+  let tolerant: string;
+
+  beforeAll(async () => {
+    tolerant = await workspace({
+      ".tiny-tickets.yaml": config(["docs/**"]),
+      [`${ok}.md`]: ticket("type: change\nstatus: open", "# Fine\n"),
+      "docs/missing-fields.tt.md": ticket("assignee: ses_x", "# Missing fields\n"),
+      "docs/wrong-types.tt.md": ticket(
+        "type: [a, b]\nstatus: 3\nassignee: { who: x }\ndependencies: not-a-list\nblocks: 7",
+        "# Wrong types\n",
+      ),
+      "docs/mixed-links.tt.md": ticket(
+        `type: change\nstatus: open\ndependencies:\n  - "[[${ok}]]"\n  - plain text\n  - 42\nblocks:\n  - "[[docs/missing-fields.tt]]"\n  - { a: 1 }`,
+      ),
+      "docs/no-frontmatter.tt.md": "# Just a body\n",
+      "docs/broken-yaml.tt.md": "---\ntype: [unclosed\nstatus: open\n---\n# Broken YAML\n",
+    });
+  });
+
+  const get = async (key: string) =>
+    (await callTool("query", { ticket: [key] }, { cwd: tolerant })).tickets.find((t: { key: string }) => t.key === key);
+
+  test("a broken ticket does not fail the query, and every ticket is returned", async () => {
+    const result = await callTool("query", {}, { cwd: tolerant });
+
+    expect(keys(result)).toEqual(
+      ["docs/broken-yaml.tt", "docs/missing-fields.tt", "docs/mixed-links.tt", "docs/no-frontmatter.tt", ok, "docs/wrong-types.tt"].sort(),
+    );
+    expect(await outputErrors("query", result)).toEqual([]);
+  });
+
+  test("missing fields are null, and missing relation lists are empty", async () => {
+    expect(await get("docs/missing-fields.tt")).toMatchObject({
+      type: null, status: null, assignee: "ses_x", dependencies: [], blocks: [], title: "Missing fields",
+    });
+  });
+
+  test("fields of the wrong type are null", async () => {
+    expect(await get("docs/wrong-types.tt")).toMatchObject({
+      type: null, status: null, assignee: null, dependencies: null, blocks: null, title: "Wrong types",
+    });
+  });
+
+  test("list entries that are not ticket wikilinks are ignored", async () => {
+    expect(await get("docs/mixed-links.tt")).toMatchObject({
+      dependencies: [{ key: ok }],
+      blocks: [{ key: "docs/missing-fields.tt" }],
+    });
+    expect(await get("docs/missing-fields.tt")).toMatchObject({
+      blockedBy: [{ key: "docs/mixed-links.tt", status: "open" }],
+    });
+  });
+
+  test("a file without frontmatter reads as all fields missing", async () => {
+    expect(await get("docs/no-frontmatter.tt")).toMatchObject({
+      type: null, status: null, assignee: null, dependencies: [], blocks: [], title: "Just a body",
+    });
+  });
+
+  test("unparseable YAML reads as all fields unreadable", async () => {
+    expect(await get("docs/broken-yaml.tt")).toMatchObject({
+      type: null, status: null, assignee: null, dependencies: null, blocks: null, title: "Broken YAML",
+    });
+  });
+
+  test("filters skip null fields instead of failing", async () => {
+    expect(keys(await callTool("query", { type: ["change"] }, { cwd: tolerant }))).toEqual(["docs/mixed-links.tt", ok].sort());
+    expect(keys(await callTool("query", { blocked: true }, { cwd: tolerant }))).toEqual(["docs/missing-fields.tt"]);
+  });
+});
