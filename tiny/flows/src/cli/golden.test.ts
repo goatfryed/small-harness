@@ -6,7 +6,7 @@ import { validate } from "./validate.ts";
 
 /** Reads an example through the package's own `./examples/*` export, as a consumer would. */
 function example(path: string): Promise<string> {
-  return Bun.file(fileURLToPath(import.meta.resolve(`agentflow/examples/${path}`))).text();
+  return Bun.file(fileURLToPath(import.meta.resolve(`@small-harness/tiny-flows-opencode/examples/${path}`))).text();
 }
 
 describe.each(["greeting", "dicey-dungeon"])("example %s", (name) => {

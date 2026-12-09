@@ -1,5 +1,7 @@
 # tiny-tickets
 
+Package `@small-harness/tiny-tickets`; CLI `tt` (or `tiny-tickets`).
+
 A kanban board of markdown files.
 Tickets are plain markdown files with frontmatter; tiny-tickets lists them by status, moves them, and tracks dependencies.
 People read and edit the same files anywhere, such as in Obsidian.
@@ -19,7 +21,7 @@ People read and edit the same files anywhere, such as in Obsidian.
 
 ## Packages
 
-- **Core:** ticket loading, queries, and a CLI. No runtime dependency.
+- **Core:** ticket loading and queries. No OpenCode dependency.
 - **MCP server (`tt mcp`):** exposes the core operations as MCP tools over stdio, such as through `bunx`.
   It is a thin adapter over the core, so an OpenCode plugin can wrap the same core if MCP falls short.
 

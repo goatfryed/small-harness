@@ -7,7 +7,7 @@ const matchesSchema = new Ajv2020({ allErrors: true, strict: false }).compile(sc
 /**
  * Checks a workflow.yaml against the JSON Schema, the parser's rules, and whether it can be run as specified.
  * Returns the problems found; an empty list means the workflow is valid.
- * `agentflow export` stays lenient and only applies the parser's rules.
+ * `tf export` stays lenient and only applies the parser's rules.
  */
 export function validate(source: string): string[] {
   let data: unknown;

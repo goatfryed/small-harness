@@ -1,4 +1,6 @@
-# opencode-party-plugin
+# tiny-parties
+
+Package `@small-harness/tiny-parties-opencode`, formerly opencode-party-plugin.
 
 Parties of primary agent sessions for OpenCode.
 A party forms around an objective, its members talk within the party, and it disbands when done.

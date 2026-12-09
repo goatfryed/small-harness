@@ -1,4 +1,6 @@
-# agentflow
+# tiny-flows
+
+Package `@small-harness/tiny-flows-opencode`, formerly agentflow; CLI `tf` (or `tiny-flows`).
 
 Workflows for agents, defined in `workflow.yaml`.
 Agents follow them step by step through tools, or read them as a whole from a generated `workflow.md`.
@@ -15,12 +17,12 @@ Agents follow them step by step through tools, or read them as a whole from a ge
 ## CLI
 
 ```sh
-bunx github:goatfryed/agentflow validate path/to/workflow.yaml        # schema and parser rules
-bunx github:goatfryed/agentflow export path/to/workflow.yaml          # writes path/to/workflow.md
-bunx github:goatfryed/agentflow export --check path/to/workflow.yaml  # fails if workflow.md is missing or stale
+tf validate path/to/workflow.yaml        # schema and parser rules
+tf export path/to/workflow.yaml          # writes path/to/workflow.md
+tf export --check path/to/workflow.yaml  # fails if workflow.md is missing or stale
 ```
 
-With agentflow as a dependency, use `bunx agentflow`.
+Run it with `bunx tf` where the package is installed.
 
 ## Documentation
 

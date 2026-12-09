@@ -1,25 +1,27 @@
 {
-  "name": "agentflow",
+  "name": "@small-harness/tiny-flows-opencode",
   "description": "Workflows for agents: the workflow format and tool contract, a parser and run engine, the flow CLI, and an OpenCode plugin.",
   "type": "module",
-  "private": true,
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/goatfryed/agentflow.git"
+    "url": "git+https://github.com/goatfryed/small-harness.git",
+    "directory": "tiny/flows"
   },
   "bin": {
-    "agentflow": "./src/cli/cli.ts"
+    "tf": "./src/cli/cli.ts",
+    "tiny-flows": "./src/cli/cli.ts"
   },
   "exports": {
     ".": "./src/opencode/plugin.ts",
     "./core": "./src/core/index.ts",
     "./schemas/*": "./spec/schemas/*",
-    "./examples/*": "./spec/examples/*"
+    "./examples/*": "./spec/examples/*",
+    "./render": "./src/cli/render.ts"
   },
   "scripts": {
-    "agentflow": "bun src/cli/cli.ts",
+    "tf": "bun src/cli/cli.ts",
     "test": "bun test",
-    "typecheck": "bun check"
+    "typecheck": "bunx tsc --noEmit"
   },
   "dependencies": {
     "@opencode/plugin": "^2.4.4",
@@ -31,5 +33,6 @@
   },
   "peerDependencies": {
     "typescript": "^7"
-  }
+  },
+  "version": "0.0.0-develop"
 }

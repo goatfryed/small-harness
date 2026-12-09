@@ -61,7 +61,7 @@ const exportCommand = defineCommand({
           console.log(`${target} is up to date`);
           return true;
         }
-        console.error(`${target} is out of date; run: agentflow export ${path}`);
+        console.error(`${target} is out of date; run: tf export ${path}`);
         return false;
       });
       ok = ok && done === true;
@@ -72,7 +72,7 @@ const exportCommand = defineCommand({
 
 await runMain(
   defineCommand({
-    meta: { name: "agentflow", description: "Validate workflow.yaml files and export them to workflow.md." },
+    meta: { name: "tiny-flows", description: "Validate workflow.yaml files and export them to workflow.md." },
     subCommands: { validate: validateCommand, export: exportCommand },
   }),
 );
