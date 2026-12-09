@@ -127,9 +127,17 @@ describe("tt export", () => {
     expect(classLines.some((l) => l.endsWith(" attention") && l.includes(id(API)))).toBe(true);
     expect(firstClass).toBeGreaterThan(lastEdge);
     expect(firstDef).toBeGreaterThan(Math.max(...lines.map((l, i) => (l.startsWith("class ") ? i : -1))));
-    for (const cls of ["idea", "ready", "in_progress", "failed", "done", "cancelled", "attention", "escalation", "confirmed"]) {
-      expect(lines.some((l) => l.startsWith(`classDef ${cls} `))).toBe(true);
-    }
+    expect(lines.filter((l) => l.startsWith("classDef "))).toEqual([
+      "classDef idea fill:#1A1A1A,stroke:#777D89,stroke-width:2px",
+      "classDef ready fill:#1E2D3C,stroke:#6495C4,stroke-width:2px",
+      "classDef in_progress fill:#352719,stroke:#FF850A,stroke-width:2px",
+      "classDef failed fill:#3A1A1E,stroke:#B83A48,stroke-width:2px",
+      "classDef done fill:#1B3029,stroke:#2D936C,stroke-width:2px",
+      "classDef cancelled fill:#111111,stroke:#555555,stroke-width:2px,stroke-dasharray:4 4,color:#888888",
+      "classDef attention stroke:#E0B000,stroke-width:6px",
+      "classDef escalation stroke:#B83A48,stroke-width:6px",
+      "classDef confirmed stroke:#2D936C,stroke-width:6px",
+    ]);
   });
 
   test("lists the tree nested, root first, with icons and links; repeated tickets appear without children", async () => {

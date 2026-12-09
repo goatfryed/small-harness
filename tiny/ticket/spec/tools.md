@@ -167,17 +167,17 @@ tiny-ticket reads the body for this but never writes it.
 Built in for now; `tt export` writes these definitions at the end of every diagram.
 Progress classes style the node; attention classes style its border and come after, so they win.
 
-| Class | Kind | Look |
-| --- | --- | --- |
-| `idea` | progress | grey |
-| `ready` | progress | blue |
-| `in_progress` | progress | orange |
-| `failed` | progress | red |
-| `done` | progress | green |
-| `cancelled` | progress | dimmed, dashed |
-| `attention` | attention | thick yellow border |
-| `escalation` | attention | thick red border |
-| `confirmed` | attention | thick green border |
+```
+classDef idea fill:#1A1A1A,stroke:#777D89,stroke-width:2px
+classDef ready fill:#1E2D3C,stroke:#6495C4,stroke-width:2px
+classDef in_progress fill:#352719,stroke:#FF850A,stroke-width:2px
+classDef failed fill:#3A1A1E,stroke:#B83A48,stroke-width:2px
+classDef done fill:#1B3029,stroke:#2D936C,stroke-width:2px
+classDef cancelled fill:#111111,stroke:#555555,stroke-width:2px,stroke-dasharray:4 4,color:#888888
+classDef attention stroke:#E0B000,stroke-width:6px
+classDef escalation stroke:#B83A48,stroke-width:6px
+classDef confirmed stroke:#2D936C,stroke-width:6px
+```
 
 ## CLI
 
