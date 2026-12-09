@@ -127,7 +127,7 @@ describe("tt export", () => {
 
   test("numbers every fully colliding path in key order, without numbering distinct paths", async () => {
     const root = "root.tt";
-    const keys = ["foo/bar bar.tt", "foo/bar---bar.tt", "baz/bar___bar.tt"];
+    const keys = ["foo/bar---bar.tt", "foo/bar bar.tt", "baz/bar___bar.tt"];
     const files: Record<string, string> = {
       ".tiny-ticket.yaml": `paths: ["**"]\n${STATUSES}`,
       [`${root}.md`]: ticket(`type: change\nstatus: idea\ndependencies:\n${keys.map((key) => `  - "[[${key}]]"`).join("\n")}`, "# Root\n"),
@@ -145,7 +145,7 @@ describe("tt export", () => {
 
   test("skips numbered IDs reserved by natural IDs", async () => {
     const root = "root.tt";
-    const keys = ["foo/bar bar.tt", "foo/bar---bar.tt", "0foo_bar_bar.tt"];
+    const keys = ["foo/bar---bar.tt", "foo/bar bar.tt", "z/0foo_bar_bar.tt"];
     const files: Record<string, string> = {
       ".tiny-ticket.yaml": `paths: ["**"]\n${STATUSES}`,
       [`${root}.md`]: ticket(`type: change\nstatus: idea\ndependencies:\n${keys.map((key) => `  - "[[${key}]]"`).join("\n")}`, "# Root\n"),
@@ -158,7 +158,7 @@ describe("tt export", () => {
     expectGraphReferences(graph);
     expect(lines).toContain('tt_1foo_bar_bar("foo/bar bar.tt<br/>⚫")');
     expect(lines).toContain('tt_2foo_bar_bar("foo/bar---bar.tt<br/>⚫")');
-    expect(lines).toContain('tt_0foo_bar_bar("0foo_bar_bar.tt<br/>⚫")');
+    expect(lines).toContain('tt_0foo_bar_bar("z/0foo_bar_bar.tt<br/>⚫")');
   });
 
   test("shortens against exported tickets only and handles one key ending in another", async () => {
