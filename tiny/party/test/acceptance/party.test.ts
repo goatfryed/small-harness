@@ -20,7 +20,7 @@ async function partyWith(...names: string[]) {
   return { ...ctx, members };
 }
 
-describe.todo("form", () => {
+describe("form", () => {
   test("makes the caller the lead and returns the party", async () => {
     const { lead, leadID } = await setup();
 
@@ -54,7 +54,7 @@ describe.todo("form", () => {
   });
 });
 
-describe.todo("join", () => {
+describe("join", () => {
   test("starts a top-level session running the agent, and returns it as a member", async () => {
     const { api, lead } = await setup();
     await lead("form", { name: "agent-teams" });
@@ -138,7 +138,7 @@ describe.todo("join", () => {
   });
 });
 
-describe.todo("message", () => {
+describe("message", () => {
   test("delivers to one member as a synthetic party message, after its turn, resuming it if idle", async () => {
     const { api, as, members } = await partyWith("olga", "kai");
 
@@ -193,7 +193,7 @@ describe.todo("message", () => {
   });
 });
 
-describe.todo("members", () => {
+describe("members", () => {
   test("lists the lead first, then members in join order, with their state", async () => {
     const { api, as, members, leadID } = await partyWith("olga", "kai");
     api.sessions.get(members.kai!)!.status = "blocked";
