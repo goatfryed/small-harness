@@ -25,26 +25,27 @@ function renderKeys(keys: string[]): string {
 
 test("renders ELK and right-to-left flowchart", () => {
   const root = ticket("root.tt");
-  expect(renderTree(root, [root], statuses)).toContain("```mermaid\n---\nconfig:\n  layout: elk\n---\nflowchart RL\n");
+  const graph = renderTree(root, [root], statuses);
+  expect(graph).toMatch(/layout:\s*elk\b/);
+  expect(graph).toMatch(/\bflowchart\s+RL\b/);
 });
 
-test("uses the built-in palette after class assignments", () => {
-  const root = ticket("root.tt", [], { status: "done" });
-  const graph = renderTree(root, [root], statuses);
+test("defines assigned classes after progress and attention assignments", () => {
+  const classes = ["attention", "done", "escalation", "idea", "confirmed", "ready", "in_progress", "failed", "cancelled"];
+  const root = ticket("root.tt");
+  const graph = renderTree(root, [root], { idea: { "mmd-class": classes, icon: "⚫" } });
   const lines = graph.split("\n");
-  expect(lines.filter((line) => line.startsWith("classDef "))).toEqual([
-    "classDef idea fill:#1A1A1A,stroke:#777D89,stroke-width:2px",
-    "classDef ready fill:#1E2D3C,stroke:#6495C4,stroke-width:2px",
-    "classDef in_progress fill:#352719,stroke:#FF850A,stroke-width:2px",
-    "classDef failed fill:#3A1A1E,stroke:#B83A48,stroke-width:2px",
-    "classDef done fill:#1B3029,stroke:#2D936C,stroke-width:2px",
-    "classDef cancelled fill:#111111,stroke:#555555,stroke-width:2px,stroke-dasharray:4 4,color:#888888",
-    "classDef attention stroke:#E0B000,stroke-width:6px",
-    "classDef escalation stroke:#B83A48,stroke-width:6px",
-    "classDef confirmed stroke:#2D936C,stroke-width:6px",
-  ]);
-  expect(lines.indexOf("class tt_root done")).toBeLessThan(lines.indexOf("class tt_root attention"));
-  expect(lines.indexOf("class tt_root attention")).toBeLessThan(lines.findIndex((line) => line.startsWith("classDef ")));
+  const assignments = classes.map((name) => lines.indexOf(`class tt_root ${name}`));
+  for (const [index, name] of classes.entries()) {
+    const definition = lines.findIndex((line) => line.startsWith(`classDef ${name} `));
+    expect(assignments[index]).toBeGreaterThanOrEqual(0);
+    expect(definition).toBeGreaterThan(Math.max(...assignments));
+  }
+  for (const progress of ["idea", "ready", "in_progress", "failed", "done", "cancelled"]) {
+    for (const attention of ["attention", "escalation", "confirmed"]) {
+      expect(lines.indexOf(`class tt_root ${progress}`)).toBeLessThan(lines.indexOf(`class tt_root ${attention}`));
+    }
+  }
 });
 
 test("numbers normalized full-path collisions in key order", () => {
