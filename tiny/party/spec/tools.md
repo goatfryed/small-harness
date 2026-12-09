@@ -12,7 +12,7 @@ This document describes the behavior the schemas cannot express.
 | Tool | Who | Purpose |
 | --- | --- | --- |
 | [`form`](schemas/tools/form.json) `({ name, objective? })` → Party | Any session not in a party | Form a party; the caller becomes its lead. |
-| [`join`](schemas/tools/join.json) `({ name, agent, message, model? })` → Member | Lead | Start a new session as a member, working on `message`. |
+| [`join`](schemas/tools/join.json) `({ name, agent, message, title?, model? })` → Member | Lead | Start a new session as a member, working on `message`. |
 | [`message`](schemas/tools/message.json) `({ to, text })` → `{ delivered }` | Member | Message one member, the lead, or all members. |
 | [`members`](schemas/tools/members.json) `()` → Party | Member | Who is in the party, and whether each is idle, running, or blocked. |
 | [`remove`](schemas/tools/remove.json) `({ member?, reason? })` → Party | Lead, or a member for itself | Remove a member, or leave; the session stays. |
@@ -45,13 +45,17 @@ so scripts can chain calls, such as starting several members or messaging them i
 
 ## Messages
 
-- Party messages, including the first one from `join`, are OpenCode synthetic messages: input the model reads as user input that the developer did not type.
-  The text is framed `[party {party} from {member}]`; a system reminder tells party members what the frame means and how to reply.
-- Delivery waits for the recipient's current turn to end; an idle recipient is resumed and starts working on it.
+- Every party message starts with a frame line naming the sender, then the text:
+  `[{sender}@tinyparty:{party} send a message]`, where `{sender}` is `lead` or the member's name.
+- `join` delivers its `message` as a normal prompt: it is the new member's first turn and assignment.
+- `message` delivers as an OpenCode synthetic message: input the model reads as user input that the developer did not type.
+  Delivery waits for the recipient's current turn to end; an idle recipient is resumed and starts working on it.
   Other delivery modes, such as steering into a running turn, come later.
 - `to` is a member name, `lead`, or `all` (every member except the sender).
-- `join` delivers its `message` the same way: the new member starts working on it as its first party message.
 - Messages to sessions outside the party are refused.
+- Party members, lead included, get a system prompt saying they are in a party, under which name,
+  what the frame means (a message from another agent session, not the developer), and to reply with `tinyparty_message`.
+- `join` titles the new session `{party}/{name} - {title}`, or `{party}/{name}` without a `title`.
 
 ## Metadata
 
@@ -62,6 +66,6 @@ sessions and party messages apart. It keeps other metadata keys as they are.
   `{ "role": "lead", "party": name, "objective"?: text, "members": [{ "name", "session", "agent" }] }`, members in join order.
 - **Member session**: `{ "role": "member", "party": name, "name": its name, "lead": lead session ID }`.
   If lead and member disagree, the lead's list wins.
-- **Party messages**, the `join` message and every `message`:
-  `metadata.tinyparty = { "party": name, "from": sender name, "fromSession": sender session ID, "to": as given }`,
-  and the `description` `party {party}: message from {member}`.
+- **Party messages**, the `join` prompt and every `message`:
+  `metadata.tinyparty = { "party": name, "from": sender name, "fromSession": sender session ID, "to": as given }`.
+  Synthetic messages also carry the `description` `{sender}@tinyparty:{party}`.

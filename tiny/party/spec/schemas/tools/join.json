@@ -18,6 +18,11 @@
         "type": "string",
         "description": "OpenCode agent ID for the new session."
       },
+      "title": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Short title for the new session, such as `implement the CLI`. The session is titled `{party}/{name} - {title}`, or `{party}/{name}` without it."
+      },
       "model": {
         "type": "object",
         "required": [

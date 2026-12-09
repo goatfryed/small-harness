@@ -71,6 +71,17 @@ describe("join", () => {
     expect(session.parentID).toBeUndefined();
   });
 
+  test("titles the session {party}/{name} - {title}, or {party}/{name} without a title", async () => {
+    const { api, lead } = await setup();
+    await lead("form", { name: "agent-teams" });
+
+    const olga = await lead("join", { name: "olga", agent: "build", title: "implement the CLI", message: "Go." });
+    const kai = await lead("join", { name: "kai", agent: "build", message: "Go." });
+
+    expect(api.sessions.get(olga.session)!.title).toBe("agent-teams/olga - implement the CLI");
+    expect(api.sessions.get(kai.session)!.title).toBe("agent-teams/kai");
+  });
+
   test("leaves the member's permissions to its agent", async () => {
     const { api, lead } = await setup();
     await lead("form", { name: "agent-teams" });
@@ -80,7 +91,7 @@ describe("join", () => {
     expect(api.sessions.get(member.session)!.permissions).toBeUndefined();
   });
 
-  test("delivers the message as a synthetic party message that starts the member", async () => {
+  test("delivers the message as a prompt that starts the member", async () => {
     const { api, lead, leadID } = await setup();
     await lead("form", { name: "agent-teams" });
 
@@ -89,12 +100,11 @@ describe("join", () => {
     expect(api.deliveries).toHaveLength(1);
     const d = api.deliveries[0]!;
     expect(d).toMatchObject({
-      kind: "synthetic",
+      kind: "prompt",
       sessionID: member.session,
-      description: "party agent-teams: message from lead",
       metadata: { tinyparty: { party: "agent-teams", from: "lead", fromSession: leadID, to: "olga" } },
     });
-    expect(d.text).toStartWith("[party agent-teams from lead]");
+    expect(d.text).toStartWith("[lead@tinyparty:agent-teams send a message]\n");
     expect(d.text).toContain("Implement the CLI.");
     expect(d.resume).not.toBe(false);
   });
@@ -162,10 +172,10 @@ describe("message", () => {
     expect(d).toMatchObject({
       kind: "synthetic",
       sessionID: members.kai,
-      description: "party agent-teams: message from olga",
+      description: "olga@tinyparty:agent-teams",
       metadata: { tinyparty: { party: "agent-teams", from: "olga", fromSession: members.olga, to: "kai" } },
     });
-    expect(d.text).toStartWith("[party agent-teams from olga]");
+    expect(d.text).toStartWith("[olga@tinyparty:agent-teams send a message]\n");
     expect(d.text).toContain("Need the schema?");
     expect(d.delivery).not.toBe("steer");
     expect(d.resume).not.toBe(false);
