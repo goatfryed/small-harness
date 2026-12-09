@@ -117,6 +117,17 @@ describe("join", () => {
     });
   });
 
+  test("keeps every member when joins run concurrently", async () => {
+    const { lead } = await setup();
+    await lead("form", { name: "agent-teams" });
+
+    await Promise.all(["olga", "kai", "sam"].map((name) =>
+      lead("join", { name, agent: "build", message: "Go." })));
+
+    const party = await lead("members");
+    expect(party.members.map((member: { name: string }) => member.name)).toEqual(["lead", "olga", "kai", "sam"]);
+  });
+
   test("is lead only", async () => {
     const { as, members } = await partyWith("olga");
 

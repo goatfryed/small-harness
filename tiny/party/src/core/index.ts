@@ -21,6 +21,22 @@ type Entry = { name: string; session: string; agent: string };
 type Lead = { role: "lead"; party: string; objective?: string; members: Entry[] };
 type Member = { role: "member"; party: string; name: string; lead: string };
 
+const joins = new Map<string, Promise<void>>();
+
+async function serializeJoin<T>(sessionID: string, run: () => Promise<T>): Promise<T> {
+  const previous = joins.get(sessionID);
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  joins.set(sessionID, current);
+  if (previous) await previous;
+  try {
+    return await run();
+  } finally {
+    if (joins.get(sessionID) === current) joins.delete(sessionID);
+    release();
+  }
+}
+
 export function createParty(api: SessionApi) {
   async function party(sessionID: string) {
     const caller = await api.get({ sessionID });
@@ -44,8 +60,7 @@ export function createParty(api: SessionApi) {
       description: `party ${partyName}: message from ${from}`,
       metadata: { tinyparty: { party: partyName, from, fromSession, to } }, delivery: "queue", resume: true });
   }
-  return {
-    async runTool(name: ToolName, input: unknown, { sessionID }: ToolOptions): Promise<unknown> {
+  async function run(name: ToolName, input: unknown, { sessionID }: ToolOptions): Promise<unknown> {
       if (name === "remove" || name === "disband") throw new NotImplementedError(`tool "${name}" is not implemented`);
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid input");
       const args = input as Record<string, unknown>;
@@ -85,6 +100,10 @@ export function createParty(api: SessionApi) {
         return { delivered: recipients.map((entry) => entry.name) };
       }
       throw new NotImplementedError(`tool "${name}" is not implemented`);
+  }
+  return {
+    runTool(name: ToolName, input: unknown, options: ToolOptions): Promise<unknown> {
+      return name === "join" ? serializeJoin(options.sessionID, () => run(name, input, options)) : run(name, input, options);
     },
   };
 }
