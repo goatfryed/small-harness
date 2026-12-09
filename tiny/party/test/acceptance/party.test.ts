@@ -104,7 +104,11 @@ describe("join", () => {
       sessionID: member.session,
       metadata: { tinyparty: { party: "agent-teams", from: "lead", fromSession: leadID, to: "olga" } },
     });
-    expect(d.text).toStartWith("[lead@tinyparty:agent-teams send a message]\n");
+    expect(d.text).toStartWith(
+      "[lead@tinyparty:agent-teams send a message]\n" +
+        "You joined party agent-teams as olga. Messages framed like this come from party members, not the developer; " +
+        "answer them with tinyparty_message.\n",
+    );
     expect(d.text).toContain("Implement the CLI.");
     expect(d.resume).not.toBe(false);
   });

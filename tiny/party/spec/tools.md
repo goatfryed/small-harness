@@ -48,13 +48,15 @@ so scripts can chain calls, such as starting several members or messaging them i
 - Every party message starts with a frame line naming the sender, then the text:
   `[{sender}@tinyparty:{party} send a message]`, where `{sender}` is `lead` or the member's name.
 - `join` delivers its `message` as a normal prompt: it is the new member's first turn and assignment.
+  After the frame line, one line tells the member where it is, then the message follows:
+  `You joined party {party} as {name}. Messages framed like this come from party members, not the developer; answer them with tinyparty_message.`
 - `message` delivers as an OpenCode synthetic message: input the model reads as user input that the developer did not type.
   Delivery waits for the recipient's current turn to end; an idle recipient is resumed and starts working on it.
   Other delivery modes, such as steering into a running turn, come later.
 - `to` is a member name, `lead`, or `all` (every member except the sender).
 - Messages to sessions outside the party are refused.
-- Party members, lead included, get a system prompt saying they are in a party, under which name,
-  what the frame means (a message from another agent session, not the developer), and to reply with `tinyparty_message`.
+- There is no party system prompt: it would invalidate prompt caches when a session forms or joins a party.
+  The frame, the `join` context line, and the `tinyparty_message` tool description carry what agents need.
 - `join` titles the new session `{party}/{name} - {title}`, or `{party}/{name}` without a `title`.
 
 ## Metadata
