@@ -56,8 +56,8 @@ export function createParty(api: SessionApi) {
       members: await Promise.all(entries.map(async (entry) => ({ ...entry, state: await api.status({ sessionID: entry.session }) }))) };
   }
   async function send(sessionID: string, partyName: string, from: string, fromSession: string, to: string, text: string) {
-    await api.synthetic({ sessionID, text: `[party ${partyName} from ${from}]\n${text}`,
-      description: `party ${partyName}: message from ${from}`,
+    await api.synthetic({ sessionID, text: `[${from}@tinyparty:${partyName} send a message]\n${text}`,
+      description: `${from}@tinyparty:${partyName}`,
       metadata: { tinyparty: { party: partyName, from, fromSession, to } }, delivery: "queue", resume: true });
   }
   async function run(name: ToolName, input: unknown, { sessionID }: ToolOptions): Promise<unknown> {
@@ -79,16 +79,18 @@ export function createParty(api: SessionApi) {
       }
       if (name === "join") {
         if (sender !== "lead") throw new Error("Only the lead can join members");
-        if (typeof args.name !== "string" || !/^(?!(lead|all)$)[a-z][a-z0-9-]*$/.test(args.name) || typeof args.agent !== "string" || typeof args.message !== "string" || Object.keys(args).some((key) => !["name", "agent", "message", "model"].includes(key))) throw new Error("Invalid input");
+        if (typeof args.name !== "string" || !/^(?!(lead|all)$)[a-z][a-z0-9-]*$/.test(args.name) || typeof args.agent !== "string" || typeof args.message !== "string" || (args.title !== undefined && (typeof args.title !== "string" || !args.title)) || Object.keys(args).some((key) => !["name", "agent", "message", "model", "title"].includes(key))) throw new Error("Invalid input");
         if (record.members.some((member) => member.name === args.name)) throw new Error("Member name already exists");
         const model = args.model;
         if (model !== undefined && (!model || typeof model !== "object" || Array.isArray(model) || typeof (model as any).providerID !== "string" || typeof (model as any).id !== "string" || ((model as any).variant !== undefined && typeof (model as any).variant !== "string") || Object.keys(model).some((key) => !["providerID", "id", "variant"].includes(key)))) throw new Error("Invalid model");
         const memberRecord: Member = { role: "member", party: record.party, name: args.name, lead: sessionID };
-        const created = await api.create({ agent: args.agent, ...(model !== undefined ? { model: model as { providerID: string; id: string; variant?: string } } : {}), metadata: { tinyparty: memberRecord as unknown as Json } });
+        const title = `${record.party}/${args.name}${args.title !== undefined ? ` - ${args.title}` : ""}`;
+        const created = await api.create({ agent: args.agent, title, ...(model !== undefined ? { model: model as { providerID: string; id: string; variant?: string } } : {}), metadata: { tinyparty: memberRecord as unknown as Json } });
         const entry = { name: args.name, session: created.id, agent: args.agent };
         record.members.push(entry);
         await api.update({ sessionID, metadata: { ...lead.metadata, tinyparty: record as unknown as Json } });
-        await send(created.id, record.party, "lead", sessionID, args.name, args.message);
+        await api.prompt({ sessionID: created.id, text: `[lead@tinyparty:${record.party} send a message]\n${args.message}`,
+          metadata: { tinyparty: { party: record.party, from: "lead", fromSession: sessionID, to: args.name } }, delivery: "queue", resume: true });
         return { ...entry, role: "member", state: await api.status({ sessionID: created.id }) };
       }
       if (name === "message") {
