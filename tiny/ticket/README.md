@@ -25,6 +25,24 @@ People read and edit the same files anywhere, such as in Obsidian.
 - **MCP server (`tt mcp`):** exposes the core operations as MCP tools over stdio, such as through `bunx`.
   It is a thin adapter over the core, so an OpenCode plugin can wrap the same core if MCP falls short.
 
+## Setup in OpenCode
+
+Install `@small-harness/tiny-ticket` in the project, such as through a `link:` dependency to a checkout,
+register its server, and configure where tickets live:
+
+```jsonc
+// .opencode/opencode.jsonc: `bun run` takes `tt` from node_modules/.bin, in the project directory
+"mcp": { "servers": { "tinyticket": { "type": "local", "command": ["bun", "run", "tt", "mcp"] } } }
+```
+
+```yaml
+# .config/tiny-ticket.yaml (or .tiny-ticket.yaml, tiny-ticket.config.yaml)
+paths:
+  - "docs/work/**"
+```
+
+Agents call the tools as `tinyticket_create` and `tinyticket_query`, or `tools.tinyticket.*` in Code Mode.
+
 ## Documentation
 
 - [Tool contract](spec/tools.md): the ticket tools and their behavior.
