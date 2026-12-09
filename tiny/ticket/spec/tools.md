@@ -142,97 +142,38 @@ tiny-ticket reads the body for this but never writes it.
 
 ## Statuses
 
-- Statuses are board columns. Any status can move to any other; tiny-ticket attaches no meaning to them.
-- Configuration lists the statuses in board order under `statuses`, each with its Mermaid classes and an icon,
-  used by `tt export`:
+Statuses are board columns; their meaning and transitions belong to skills or workflows.
+List them in board order under `statuses` in the configuration.
+`tt export` uses each status's `icon` in the diagram and list and applies its `mmd-class` array to the node.
 
-  ```yaml
-  statuses:
-    idea:      { mmd-class: [idea], icon: "⚫" }
-    proposed:  { mmd-class: [ready, attention], icon: "ℹ️" }
-    ready:     { mmd-class: [ready], icon: "🔵" }
-    running:   { mmd-class: [in_progress], icon: "🟠" }
-    escalated: { mmd-class: [in_progress, escalation], icon: "🆘" }
-    done:      { mmd-class: [done, attention], icon: "⚠️" }
-    accepted:  { mmd-class: [done, confirmed], icon: "✅" }
-    withdrawn: { mmd-class: [cancelled], icon: "🚫" }
-  ```
+Built-in node styles are `idea`, `ready`, `in_progress`, `failed`, `done`, and `cancelled`.
+Combine them with the border styles `attention`, `escalation`, and `confirmed`.
 
-- `check` reports statuses not in the list. A ticket with an unlisted or unreadable status still reads normally;
-  `tt export` shows it without classes and with the icon `❔`.
-- What a status means, and which moves make sense, belongs to skills or tiny-flow workflows.
+To get started, try:
 
-### Mermaid classes
-
-Built in for now; `tt export` writes these definitions at the end of every diagram.
-Progress classes style the node; attention classes style its border and come after, so they win.
-
+```yaml
+statuses:
+  ready: { mmd-class: [ready], icon: "🔵" }
+  done:  { mmd-class: [done, attention], icon: "⚠️" }
 ```
-classDef idea fill:#1A1A1A,stroke:#777D89,stroke-width:2px
-classDef ready fill:#1E2D3C,stroke:#6495C4,stroke-width:2px
-classDef in_progress fill:#352719,stroke:#FF850A,stroke-width:2px
-classDef failed fill:#3A1A1E,stroke:#B83A48,stroke-width:2px
-classDef done fill:#1B3029,stroke:#2D936C,stroke-width:2px
-classDef cancelled fill:#111111,stroke:#555555,stroke-width:2px,stroke-dasharray:4 4,color:#888888
-classDef attention stroke:#E0B000,stroke-width:6px
-classDef escalation stroke:#B83A48,stroke-width:6px
-classDef confirmed stroke:#2D936C,stroke-width:6px
-```
+
+`tt check` reports unlisted statuses; export shows them with `❔` and no class.
 
 ## CLI
 
-`tt` runs in the working directory and reads its configuration like the tools.
-
-- `tt mcp`: serves the tools over MCP stdio.
-- `tt check [ref...]`: validates tickets, all of them without refs.
-  Prints one line per finding, `{path}: {severity} {rule}: {message}`, and exits non-zero if any finding is an error.
-  A ref that matches no ticket is an error with rule `missing-ticket`, such as a file not named `*.tt.md`.
-  Rules as in [check](schemas/tools/check.json): unreadable or invalid frontmatter (`frontmatter`: missing frontmatter,
-  `type` or `status` not a string, `dependencies` or `blocks` not a list of ticket wikilinks),
-  `unknown-status`, `unknown-type` (only when `types` is configured), `missing-link`, `ambiguous-link`, `cycle`,
-  and `block-without-dependency` (a warning).
-- `tt export --root=<ref> [--format=md]`: writes the dependency tree of one ticket; see Export.
+- `tt mcp` serves the ticket tools over stdio.
+- `tt check [ref...]` validates the selected tickets, or all configured tickets if no refs are given.
+  Findings follow the [check contract](schemas/tools/check.json); errors give a non-zero exit status.
+- `tt export --root=<ref>` writes a [dependency tree](#export).
 
 ## Export
 
-`tt export --root=<ref>` renders the root ticket and every ticket it depends on, transitively,
-into one Markdown file beside the root: the root's path with `.tt` replaced by `.tree`,
-such as `docs/work/x/objective.tt.md` → `docs/work/x/objective.tree.md`. It overwrites that file and prints its path.
-`md` is the only format so far.
+`tt export` follows a root ticket's dependencies transitively and writes a linked Mermaid diagram and nested list.
+The output is written beside the root, replacing `.tt.md` with `.tree.md`; an existing export is overwritten.
 
-The file has a `#` heading with the root's title, a Mermaid flowchart, and a nested list.
-The diagram starts with Mermaid frontmatter selecting the ELK layout, then `flowchart RL`:
-
-```
----
-config:
-  layout: elk
----
-flowchart RL
-```
-
-
-- **Nodes**: one per ticket.
-  Remove `.tt` from each key, then choose its shortest whole-segment path ending
-  unique among the exported keys; use the full key if no ending is unique.
-  Replace characters other than ASCII letters and digits with `_`,
-  then collapse each run of underscores to one underscore.
-  Prefix the result with `tt_` so it cannot be interpreted as Mermaid syntax.
-  If resulting IDs collide, lengthen each colliding ending by one segment and repeat.
-  If full paths still collide after normalization, number every member of that group
-  in key order, starting at zero immediately after `tt_` with no additional separator.
-  Skip numbered IDs already used or reserved by a natural ID.
-  The label is the title (or key without a title), then the status icon on its own line: `id("Title<br/>🟠")`.
-  Each node links to its file: `click id "{path relative to the tree file}"`.
-- **Edges** point from the prerequisite to the dependent, as in a plan:
-  `dep -.-> dependent` for a dependency only, `dep --> dependent` when `dep` also blocks `dependent`.
-  Dependencies that resolve to no ticket are left out.
-- **Classes**: after nodes and edges, one `class id1,id2 {class}` line per class in use,
-  then the built-in `classDef` lines.
-- **List**: the root, then its dependencies nested below it, in stored order:
-  `- {icon} [{title}]({relative path})`. A ticket already listed appears again only as its item, without children.
-- Cycles are followed once; `check` reports them.
-
+Arrows point from prerequisite to dependent: dotted for a dependency alone, solid when the prerequisite also blocks the dependent.
+The status icon appears on its own line in each node and beside each list entry.
+Repeated tickets link back to the same file without expanding their children again.
 
 ## Dependencies and blocks
 
