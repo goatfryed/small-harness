@@ -251,11 +251,7 @@ function nodeIds(tickets: Ticket[]): Map<string, string> {
     while (entry.length < entry.parts.length && entries.some((other) =>
       other !== entry && other.parts.slice(-entry.length).join("/") === ending(entry))) entry.length++;
   }
-  const keywords = new Set(["end", "graph", "subgraph", "class", "style", "click", "flowchart", "direction", "classdef", "linkstyle"]);
-  const candidate = (entry: typeof entries[number]) => {
-    const id = ending(entry).replace(/[^A-Za-z0-9_-]/g, "_");
-    return keywords.has(id.toLowerCase()) ? `${id}_node` : id;
-  };
+  const candidate = (entry: typeof entries[number]) => `tt_${ending(entry).replace(/[^A-Za-z0-9_-]/g, "_")}`;
   while (true) {
     const counts = new Map<string, number>();
     for (const entry of entries) counts.set(candidate(entry), (counts.get(candidate(entry)) ?? 0) + 1);

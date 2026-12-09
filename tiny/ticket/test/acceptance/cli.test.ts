@@ -37,7 +37,7 @@ function board(extra: Record<string, string> = {}) {
   });
 }
 
-const id = (key: string) => ({ [ROOT]: "objective", [API]: "api_change", [CLI]: "cli_change", [OUTSIDE]: "unrelated" })[key]!;
+const id = (key: string) => `tt_${({ [ROOT]: "objective", [API]: "api_change", [CLI]: "cli_change", [OUTSIDE]: "unrelated" })[key]!}`;
 const mermaid = (text: string) => /```mermaid\n([\s\S]*?)\n```/.exec(text)?.[1] ?? "";
 
 function expectGraphReferences(graph: string) {
@@ -111,14 +111,15 @@ describe("tt export", () => {
     const graph = mermaid(await read(cwd, "docs/ids/root.tree.md"));
     const lines = graph.split("\n");
     expectGraphReferences(graph);
-    for (const [key, node] of [
+    for (const [key, ending] of [
       [keys[0], "a_task"], [keys[1], "b_task"], [keys[2], "design-draft"],
       [keys[3], "x"], [keys[4], "a-b_x"],
       [keys[5], "docs_ids_a_b"], [keys[6], "docs_ids_a_b_3"],
       [keys[7], "one_a_b"], [keys[8], "two_a_b"], [keys[9], "c_b"], [keys[10], "docs_ids_a_b_2"],
     ]) {
+      const node = `tt_${ending}`;
       expect(lines).toContain(`${node}("${key}<br/>⚫")`);
-      expect(lines).toContain(`${node} -.-> root`);
+      expect(lines).toContain(`${node} -.-> tt_root`);
       expect(lines).toContain(`click ${node} "${key!.replace(/^docs\/ids\//, "").replace(/^docs\/(one|two)\//, "../$1/")}.md"`);
       expect(lines.find((line) => line.endsWith(" idea"))?.split(" ")[1]?.split(",")).toContain(node);
     }
@@ -138,14 +139,14 @@ describe("tt export", () => {
     const graph = mermaid(await read(cwd, "docs/root.tree.md"));
     const lines = graph.split("\n");
     expectGraphReferences(graph);
-    expect(lines).toContain('docs_task("docs/task.tt<br/>⚫")');
-    expect(lines).toContain('archive_docs_task("archive/docs/task.tt<br/>⚫")');
-    expect(lines).toContain('only("docs/only.tt<br/>⚫")');
+    expect(lines).toContain('tt_docs_task("docs/task.tt<br/>⚫")');
+    expect(lines).toContain('tt_archive_docs_task("archive/docs/task.tt<br/>⚫")');
+    expect(lines).toContain('tt_only("docs/only.tt<br/>⚫")');
     expect(graph).not.toContain("Outside");
   });
 
-  test("avoids Mermaid keywords and rechecks collisions with keyword-safe IDs", async () => {
-    const keywords = ["END", "graph", "subgraph", "class", "style", "click", "flowchart", "direction", "classDef", "linkStyle"];
+  test("prefixes Mermaid syntax words and other IDs", async () => {
+    const keywords = ["END", "graph", "subgraph", "class", "style", "click", "flowchart", "direction", "classDef", "linkStyle", "flowchart-elk", "interpolate", "_blank"];
     const root = "end.tt";
     const keys = [...keywords.map((word) => `docs/${word}.tt`), "docs/end.tt", "docs/end_node.tt"];
     const files: Record<string, string> = {
@@ -158,10 +159,10 @@ describe("tt export", () => {
     const graph = mermaid(await read(cwd, "end.tree.md"));
     const lines = graph.split("\n");
     expectGraphReferences(graph);
-    expect(lines).toContain('end_node("Root<br/>⚫")');
-    expect(lines).toContain('docs_end("docs/end.tt<br/>⚫")');
-    expect(lines).toContain('docs_end_node("docs/end_node.tt<br/>⚫")');
-    for (const word of keywords) expect(lines).toContain(`${word}_node("docs/${word}.tt<br/>⚫")`);
+    expect(lines).toContain('tt_end("Root<br/>⚫")');
+    expect(lines).toContain('tt_docs_end("docs/end.tt<br/>⚫")');
+    expect(lines).toContain('tt_end_node("docs/end_node.tt<br/>⚫")');
+    for (const word of keywords) expect(lines).toContain(`tt_${word}("docs/${word}.tt<br/>⚫")`);
   });
 
   test("labels nodes with the title and the status icon on its own line, and links their files", async () => {
