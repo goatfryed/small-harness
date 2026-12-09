@@ -143,9 +143,77 @@ tiny-ticket reads the body for this but never writes it.
 ## Statuses
 
 - Statuses are board columns. Any status can move to any other; tiny-ticket attaches no meaning to them.
-- Configuration lists the statuses in board order; `create` defaults to the first.
-  `check` reports statuses not in the list.
-- What a status means, and which moves make sense, belongs to skills or agentflow workflows.
+- Configuration lists the statuses in board order under `statuses`, each with its Mermaid classes and an icon,
+  used by `tt export`:
+
+  ```yaml
+  statuses:
+    idea:      { mmd-class: [idea], icon: "⚫" }
+    proposed:  { mmd-class: [ready, attention], icon: "ℹ️" }
+    ready:     { mmd-class: [ready], icon: "🔵" }
+    running:   { mmd-class: [in_progress], icon: "🟠" }
+    escalated: { mmd-class: [in_progress, escalation], icon: "🆘" }
+    done:      { mmd-class: [done, attention], icon: "⚠️" }
+    accepted:  { mmd-class: [done, confirmed], icon: "✅" }
+    withdrawn: { mmd-class: [cancelled], icon: "🚫" }
+  ```
+
+- `check` reports statuses not in the list. A ticket with an unlisted or unreadable status still reads normally;
+  `tt export` shows it without classes and with the icon `❔`.
+- What a status means, and which moves make sense, belongs to skills or tiny-flow workflows.
+
+### Mermaid classes
+
+Built in for now; `tt export` writes these definitions at the end of every diagram.
+Progress classes style the node; attention classes style its border and come after, so they win.
+
+| Class | Kind | Look |
+| --- | --- | --- |
+| `idea` | progress | grey |
+| `ready` | progress | blue |
+| `in_progress` | progress | orange |
+| `failed` | progress | red |
+| `done` | progress | green |
+| `cancelled` | progress | dimmed, dashed |
+| `attention` | attention | thick yellow border |
+| `escalation` | attention | thick red border |
+| `confirmed` | attention | thick green border |
+
+## CLI
+
+`tt` runs in the working directory and reads its configuration like the tools.
+
+- `tt mcp`: serves the tools over MCP stdio.
+- `tt check [ref...]`: validates tickets, all of them without refs.
+  Prints one line per finding, `{path}: {severity} {rule}: {message}`, and exits non-zero if any finding is an error.
+  A ref that matches no ticket is an error with rule `missing-ticket`, such as a file not named `*.tt.md`.
+  Rules as in [check](schemas/tools/check.json): unreadable or invalid frontmatter (`frontmatter`: missing frontmatter,
+  `type` or `status` not a string, `dependencies` or `blocks` not a list of ticket wikilinks),
+  `unknown-status`, `unknown-type` (only when `types` is configured), `missing-link`, `ambiguous-link`, `cycle`,
+  and `block-without-dependency` (a warning).
+- `tt export --root=<ref> [--format=md]`: writes the dependency tree of one ticket; see Export.
+
+## Export
+
+`tt export --root=<ref>` renders the root ticket and every ticket it depends on, transitively,
+into one Markdown file beside the root: the root's path with `.tt` replaced by `.tree`,
+such as `docs/work/x/objective.tt.md` → `docs/work/x/objective.tree.md`. It overwrites that file and prints its path.
+`md` is the only format so far.
+
+The file has a `#` heading with the root's title, a Mermaid flowchart, and a nested list:
+
+- **Nodes**: one per ticket, id = its key with every character but letters, digits, and `_` replaced by `_`,
+  label = title (or key without a title), then the status icon on its own line: `id("Title<br/>🟠")`.
+  Each node links to its file: `click id "{path relative to the tree file}"`.
+- **Edges** point from the prerequisite to the dependent, as in a plan:
+  `dep -.-> dependent` for a dependency only, `dep --> dependent` when `dep` also blocks `dependent`.
+  Dependencies that resolve to no ticket are left out.
+- **Classes**: after nodes and edges, one `class id1,id2 {class}` line per class in use,
+  then the built-in `classDef` lines.
+- **List**: the root, then its dependencies nested below it, in stored order:
+  `- {icon} [{title}]({relative path})`. A ticket already listed appears again only as its item, without children.
+- Cycles are followed once; `check` reports them.
+
 
 ## Dependencies and blocks
 

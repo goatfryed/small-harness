@@ -42,7 +42,8 @@
                 "missing-link",
                 "ambiguous-link",
                 "cycle",
-                "block-without-dependency"
+                "block-without-dependency",
+                "missing-ticket"
               ]
             },
             "severity": {
