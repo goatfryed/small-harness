@@ -142,10 +142,38 @@ tiny-ticket reads the body for this but never writes it.
 
 ## Statuses
 
-- Statuses are board columns. Any status can move to any other; tiny-ticket attaches no meaning to them.
-- Configuration lists the statuses in board order; `create` defaults to the first.
-  `check` reports statuses not in the list.
-- What a status means, and which moves make sense, belongs to skills or agentflow workflows.
+Statuses are board columns; their meaning and transitions belong to skills or workflows.
+List them in board order under `statuses` in the configuration.
+`tt export` uses each status's `icon` in the diagram and list and applies its `mmd-class` array to the node.
+
+Built-in node styles are `idea`, `ready`, `in_progress`, `failed`, `done`, and `cancelled`.
+Combine them with the border styles `attention`, `escalation`, and `confirmed`.
+
+To get started, try:
+
+```yaml
+statuses:
+  ready: { mmd-class: [ready], icon: "🔵" }
+  done:  { mmd-class: [done, attention], icon: "⚠️" }
+```
+
+`tt check` reports unlisted statuses; export shows them with `❔` and no class.
+
+## CLI
+
+- `tt mcp` serves the ticket tools over stdio.
+- `tt check [ref...]` validates the selected tickets, or all configured tickets if no refs are given.
+  Findings follow the [check contract](schemas/tools/check.json); errors give a non-zero exit status.
+- `tt export --root=<ref>` writes a [dependency tree](#export).
+
+## Export
+
+`tt export` follows a root ticket's dependencies transitively and writes a linked Mermaid diagram and nested list.
+The output is written beside the root, replacing `.tt.md` with `.tree.md`; an existing export is overwritten.
+
+Arrows point from prerequisite to dependent: dotted for a dependency alone, solid when the prerequisite also blocks the dependent.
+The status icon appears on its own line in each node and beside each list entry.
+Repeated tickets link back to the same file without expanding their children again.
 
 ## Dependencies and blocks
 

@@ -1,5 +1,9 @@
-import { mkdir, open, realpath } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { mkdir, open, realpath, writeFile } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import { renderTree } from "./render.ts";
+import { matchesRef } from "./refs.ts";
+import { validateTickets, type Finding } from "./validate.ts";
+import { configuration, type Config } from "./config.ts";
 
 export type ToolName = "query" | "update" | "assign" | "link" | "create" | "check";
 
@@ -13,10 +17,17 @@ export class NotImplementedError extends Error {
 }
 
 type Relation = { key: string };
-type Ticket = {
-  key: string; wikilink: string; path: string; title: string | null;
-  type: string | null; status: string | null; assignee: string | null;
-  dependencies: Relation[] | null; dependents: Relation[]; blocks: Relation[] | null;
+export type Ticket = {
+  key: string;
+  wikilink: string;
+  path: string;
+  title: string | null;
+  type: string | null;
+  status: string | null;
+  assignee: string | null;
+  dependencies: Relation[] | null;
+  dependents: Relation[];
+  blocks: Relation[] | null;
   blockedBy: (Relation & { status: string | null })[];
 };
 
@@ -37,18 +48,6 @@ function title(body: string): string | null {
     if (heading) return heading[1]!;
   }
   return null;
-}
-
-async function configuration(cwd: string): Promise<Bun.Glob[]> {
-  const names = [".tiny-ticket.yaml", "tiny-ticket.config.yaml", ".config/tiny-ticket.yaml"];
-  const exists = await Promise.all(names.map((name) => Bun.file(join(cwd, name)).exists()));
-  const found = names.filter((_, i) => exists[i]);
-  if (found.length !== 1) throw new Error(found.length ? `Multiple configuration files: ${found.join(", ")}` : "No configuration file found");
-  const config = Bun.YAML.parse(await Bun.file(join(cwd, found[0]!)).text()) as { paths?: unknown } | null;
-  if (!config || !Array.isArray(config.paths) || !config.paths.every((p) => typeof p === "string")) {
-    throw new Error("Configuration paths must be an array of globs");
-  }
-  return config.paths.map((path) => new Bun.Glob(path));
 }
 
 function summary(path: string, text: string): Ticket {
@@ -91,11 +90,16 @@ async function tickets(cwd: string, paths: Bun.Glob[]): Promise<Ticket[]> {
       if (path.endsWith(".tt.md")) files.add(path);
     }
   }
-  const all = await Promise.all([...files].sort().map(async (path) => summary(path, await Bun.file(join(cwd, path)).text())));
+  const all = await Promise.all([...files].sort().map(async (path) =>
+    summary(path, await Bun.file(join(cwd, path)).text())));
   const byKey = new Map(all.map((ticket) => [ticket.key, ticket]));
   for (const ticket of all) {
-    for (const { key } of ticket.dependencies ?? []) byKey.get(key)?.dependents.push({ key: ticket.key });
-    for (const { key } of ticket.blocks ?? []) byKey.get(key)?.blockedBy.push({ key: ticket.key, status: ticket.status });
+    for (const { key } of ticket.dependencies ?? []) {
+      byKey.get(key)?.dependents.push({ key: ticket.key });
+    }
+    for (const { key } of ticket.blocks ?? []) {
+      byKey.get(key)?.blockedBy.push({ key: ticket.key, status: ticket.status });
+    }
   }
   return all;
 }
@@ -106,19 +110,14 @@ function inputObject(input: unknown, allowed: string[]): Record<string, unknown>
   return input as Record<string, unknown>;
 }
 
-function matchesRef(key: string, ref: string): boolean {
-  const unwrapped = ref.startsWith("[[") && ref.endsWith("]]") ? ref.slice(2, -2) : ref;
-  if (/[*?[]/.test(unwrapped)) return new Bun.Glob(unwrapped).match(key);
-  const normalized = unwrapped.replace(/\.md$/, "").replace(/\.tt$/, "") + ".tt";
-  return key === normalized || key.endsWith(`/${normalized}`);
-}
-
 async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ tickets: Ticket[] }> {
   const params = inputObject(input, ["ticket", "status", "type", "assignee", "blocked", "blocking"]);
   for (const field of ["ticket", "status", "type", "assignee"]) {
     const value = params[field];
     if (value !== undefined && (!Array.isArray(value) ||
-      !value.every((item) => typeof item === "string" || (field === "assignee" && item === null)))) throw new Error(`Invalid ${field}`);
+      !value.every((item) => typeof item === "string" || (field === "assignee" && item === null)))) {
+      throw new Error(`Invalid ${field}`);
+    }
   }
   for (const field of ["blocked", "blocking"]) {
     if (params[field] !== undefined && typeof params[field] !== "boolean") throw new Error(`Invalid ${field}`);
@@ -134,19 +133,10 @@ async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ 
   ) };
 }
 
-async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<Ticket> {
-  const params = inputObject(input, ["key", "type", "status", "body"]);
-  if (typeof params.key !== "string" || typeof params.type !== "string" ||
-      typeof params.status !== "string" || typeof params.body !== "string") throw new Error("Invalid create input");
-  if (!params.key || isAbsolute(params.key) || params.key.endsWith(".md") ||
-      params.key.split("/").some((part) => !part || part === "." || part === "..")) throw new Error("Invalid ticket key");
-  const key = params.key.endsWith(".tt") ? params.key : `${params.key}.tt`;
-  const path = `${key}.md`;
-  if (!paths.some((glob) => glob.match(path))) throw new Error(`Ticket is outside configured paths: ${path}`);
+async function ticketDirectory(cwd: string, path: string): Promise<string> {
   const root = await realpath(cwd);
-  const parts = path.split("/");
   let directory = root;
-  for (const part of parts.slice(0, -1)) {
+  for (const part of path.split("/").slice(0, -1)) {
     directory = join(directory, part);
     await mkdir(directory, { recursive: false }).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "EEXIST") throw error;
@@ -158,16 +148,69 @@ async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<T
     }
     directory = resolved;
   }
+  return directory;
+}
+
+async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<Ticket> {
+  const params = inputObject(input, ["key", "type", "status", "body"]);
+  if (typeof params.key !== "string" || typeof params.type !== "string" ||
+      typeof params.status !== "string" || typeof params.body !== "string") {
+    throw new Error("Invalid create input");
+  }
+  if (!params.key || isAbsolute(params.key) || params.key.endsWith(".md") ||
+      params.key.split("/").some((part) => !part || part === "." || part === "..")) {
+    throw new Error("Invalid ticket key");
+  }
+
+  const key = params.key.endsWith(".tt") ? params.key : `${params.key}.tt`;
+  const path = `${key}.md`;
+  if (!paths.some((glob) => glob.match(path))) throw new Error(`Ticket is outside configured paths: ${path}`);
+
+  const directory = await ticketDirectory(cwd, path);
   const text = `---\n${Bun.YAML.stringify({ type: params.type, status: params.status }, null, 2)}\n---\n${params.body}`;
-  const file = await open(resolve(directory, parts.at(-1)!), "wx");
-  try { await file.writeFile(text); } finally { await file.close(); }
+  const file = await open(resolve(directory, path.split("/").at(-1)!), "wx");
+  try {
+    await file.writeFile(text);
+  } finally {
+    await file.close();
+  }
   const all = await tickets(cwd, paths);
   return all.find((ticket) => ticket.key === key) ?? summary(path, text);
 }
 
+async function check(input: unknown, cwd: string, config: Config): Promise<{ findings: Finding[] }> {
+  const params = inputObject(input, ["ticket"]);
+  if (params.ticket !== undefined &&
+      (!Array.isArray(params.ticket) || !params.ticket.every((ref) => typeof ref === "string"))) {
+    throw new Error("Invalid ticket");
+  }
+  const refs = params.ticket as string[] | undefined;
+  const all = await tickets(cwd, config.paths);
+  const selected = all.filter((ticket) => !refs || refs.some((ref) => matchesRef(ticket.key, ref)));
+  const texts = new Map(await Promise.all(selected.map(async (ticket) =>
+    [ticket.path, await Bun.file(join(cwd, ticket.path)).text()] as const)));
+  return validateTickets(all, texts, config, refs);
+}
+
+export async function exportTree(ref: string, options: ToolOptions): Promise<string> {
+  const config = await configuration(options.cwd);
+  const all = await tickets(options.cwd, config.paths);
+  const normalized = ref.replace(/^\[\[|\]\]$/g, "").replace(/\.md$/, "").replace(/\.tt$/, "") + ".tt";
+  const exact = all.find((ticket) => ticket.key === normalized);
+  const matches = exact ? [exact] : all.filter((ticket) => matchesRef(ticket.key, ref));
+  if (matches.length !== 1) {
+    throw new Error(`Root ${ref} matches ${matches.length ? matches.map((t) => t.key).join(", ") : "no tickets"}`);
+  }
+  const root = matches[0]!;
+  const output = root.path.replace(/\.tt\.md$/, ".tree.md");
+  await writeFile(join(options.cwd, output), renderTree(root, all, config.statuses));
+  return output;
+}
+
 /** Resolves to output matching the tool's `outputSchema`; a tool failure rejects with an `Error`. */
 export async function runTool(name: ToolName, input: unknown, options: ToolOptions): Promise<unknown> {
-  if (name !== "create" && name !== "query") throw new NotImplementedError(`tool "${name}" is not implemented`);
-  const paths = await configuration(options.cwd);
-  return name === "create" ? create(input, options.cwd, paths) : query(input, options.cwd, paths);
+  if (name !== "create" && name !== "query" && name !== "check") throw new NotImplementedError(`tool "${name}" is not implemented`);
+  const config = await configuration(options.cwd);
+  if (name === "check") return check(input, options.cwd, config);
+  return name === "create" ? create(input, options.cwd, config.paths) : query(input, options.cwd, config.paths);
 }
