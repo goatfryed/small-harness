@@ -89,7 +89,7 @@ export function createParty(api: SessionApi) {
         const entry = { name: args.name, session: created.id, agent: args.agent };
         record.members.push(entry);
         await api.update({ sessionID, metadata: { ...lead.metadata, tinyparty: record as unknown as Json } });
-        await api.prompt({ sessionID: created.id, text: `[lead@tinyparty:${record.party} send a message]\n${args.message}`,
+        await api.prompt({ sessionID: created.id, text: `[lead@tinyparty:${record.party} send a message]\nYou joined party ${record.party} as ${args.name}. Messages framed like this come from party members, not the developer; answer them with tinyparty_message.\n${args.message}`,
           metadata: { tinyparty: { party: record.party, from: "lead", fromSession: sessionID, to: args.name } }, delivery: "queue", resume: true });
         return { ...entry, role: "member", state: await api.status({ sessionID: created.id }) };
       }

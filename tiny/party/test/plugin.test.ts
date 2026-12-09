@@ -33,7 +33,6 @@ test("registers structured Code Mode tools and passes the calling session", asyn
   api.session.update = (async () => {}) as typeof api.session.update;
   const ctx = {
     ...api,
-    session: { ...api.session, hook: async () => ({ dispose: async () => {} }) },
     tool: { transform: async (register: (editor: unknown) => void) => register({
       namespace: (value: unknown) => { namespace = value; },
       add: (value: unknown) => tools.push(value),
@@ -45,32 +44,4 @@ test("registers structured Code Mode tools and passes the calling session", asyn
   expect(tools.every((tool) => tool.options.namespace === "tinyparty" && tool.output)).toBe(true);
   const result = await tools[0].execute({ name: "team" }, { sessionID: "ses_caller" });
   expect(result.output.members[0]).toMatchObject({ session: "ses_caller", state: "running" });
-});
-
-test("adds party context only for lead and member sessions", async () => {
-  let hook!: (event: { sessionID: string; system: { type: "text"; text: string }[] }) => Promise<void>;
-  const records: Record<string, unknown> = {
-    lead: { role: "lead", party: "team" },
-    member: { role: "member", party: "team", name: "olga" },
-  };
-  const ctx = {
-    session: {
-      get: async ({ sessionID }: { sessionID: string }) => ({ metadata: { tinyparty: records[sessionID] } }),
-      hook: async (_name: string, callback: typeof hook) => { hook = callback; },
-    },
-    tool: { transform: async () => {} },
-  } as unknown as Plugin.Context;
-  await plugin.setup(ctx);
-  for (const [sessionID, name] of [["lead", "lead"], ["member", "olga"]] as const) {
-    const event = { sessionID, system: [] as { type: "text"; text: string }[] };
-    await hook(event);
-    expect(event.system).toHaveLength(1);
-    expect(event.system[0]!.text).toContain(`party team as ${name}`);
-    expect(event.system[0]!.text).toContain("[{sender}@tinyparty:team send a message]");
-    expect(event.system[0]!.text).toContain("not the developer");
-    expect(event.system[0]!.text).toContain("tinyparty_message");
-  }
-  const other = { sessionID: "other", system: [] as { type: "text"; text: string }[] };
-  await hook(other);
-  expect(other.system).toEqual([]);
 });
