@@ -1,0 +1,34 @@
+{
+  "name": "assign",
+  "description": "Assign a ticket to an identity, or unassign it with `identity: null`. If someone else holds the ticket, the call is refused and names them, unless `steal: true`.",
+  "inputSchema": {
+    "type": "object",
+    "required": [
+      "ticket",
+      "identity"
+    ],
+    "properties": {
+      "ticket": {
+        "type": "string",
+        "description": "Ticket ref: a path, key, wikilink, or distinguishing key ending; `.tt` and brackets optional."
+      },
+      "identity": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "minLength": 1,
+        "description": "Who takes the ticket: any string, such as `developer`, a session ID, or an e-mail address. `null` unassigns it."
+      },
+      "steal": {
+        "type": "boolean",
+        "default": false,
+        "description": "Take the ticket even if someone else holds it."
+      }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$ref": "ticket-summary.schema.json"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "name": "create",
+  "description": "Create a ticket at `{key}.md` with the given body, creating folders as needed. Fails if the file exists or does not match the configured `paths`. Get the body's structure and the key convention from the skill for its type. Link dependencies afterwards with `link`.",
+  "inputSchema": {
+    "type": "object",
+    "required": [
+      "key",
+      "type",
+      "body"
+    ],
+    "properties": {
+      "key": {
+        "type": "string",
+        "pattern": "^(?!/)(?!.*(^|/)\\.\\.?(/|$))(?!.*//)(?!.*\\.md$).+$",
+        "description": "The ticket's key: its path relative to the working directory, such as `docs/work/adr-adoption/skill/adr-writing/change`. `.tt` is added if missing; the response returns the key as created. Keys ending in `.md` are rejected."
+      },
+      "type": {
+        "type": "string",
+        "description": "Ticket type, such as `change`."
+      },
+      "body": {
+        "type": "string",
+        "description": "Markdown below the frontmatter, usually starting with a `#` heading as the title."
+      },
+      "status": {
+        "type": "string",
+        "description": "Initial status. Defaults to the first configured status."
+      }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "$ref": "ticket-summary.schema.json"
+  }
+}

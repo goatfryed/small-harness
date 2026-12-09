@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TicketSummary",
+  "type": "object",
+  "required": [
+    "key",
+    "wikilink",
+    "path",
+    "title",
+    "type",
+    "status",
+    "assignee",
+    "dependencies",
+    "dependents",
+    "blocks",
+    "blockedBy"
+  ],
+  "properties": {
+    "key": {
+      "type": "string",
+      "description": "The ticket's key: its path relative to the working directory without `.md`, such as `docs/work/adr-adoption/skill/adr-writing/change.tt`. Pass it to other tools."
+    },
+    "wikilink": {
+      "type": "string",
+      "description": "The key in brackets, as tiny-tickets writes it in frontmatter. Use it for links in bodies."
+    },
+    "path": {
+      "type": "string",
+      "description": "File path relative to the working directory: the key with `.md`."
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Text of the first `#` heading in the body, or `null` if there is none."
+    },
+    "type": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "status": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "assignee": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Who holds the ticket, or `null`. Any string; tiny-tickets does not validate identities."
+    },
+    "dependencies": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "description": "Tickets this one depends on. A record; it does not block by itself.",
+      "items": {
+        "$ref": "#/$defs/relation"
+      }
+    },
+    "dependents": {
+      "type": "array",
+      "description": "Tickets that depend on this one. Derived, never stored.",
+      "items": {
+        "$ref": "#/$defs/relation"
+      }
+    },
+    "blocks": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "description": "Tickets this one actively blocks. Stored on this ticket.",
+      "items": {
+        "$ref": "#/$defs/relation"
+      }
+    },
+    "blockedBy": {
+      "type": "array",
+      "description": "Tickets whose `blocks` list this one, with their status, so you can judge whether a block is still meant. Derived, never stored.",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/relation"
+          },
+          {
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    "toc": {
+      "type": "array",
+      "description": "With scope `!toc`: every heading in body order.",
+      "items": {
+        "type": "object",
+        "required": [
+          "heading",
+          "level"
+        ],
+        "properties": {
+          "heading": {
+            "type": "string"
+          },
+          "level": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "sections": {
+      "type": "array",
+      "description": "With scope `!peek` or heading names: matching sections in body order, each including its subsections. Sections the ticket lacks are omitted.",
+      "items": {
+        "type": "object",
+        "required": [
+          "heading",
+          "level",
+          "content"
+        ],
+        "properties": {
+          "heading": {
+            "type": "string"
+          },
+          "level": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          },
+          "content": {
+            "type": "string",
+            "description": "Section text below the heading, as written."
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "relation": {
+      "type": "object",
+      "required": [
+        "key"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

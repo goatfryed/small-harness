@@ -1,0 +1,47 @@
+{
+  "name": "link",
+  "description": "Set or remove a dependency between two tickets, and the block on it. Always call it from the dependent ticket.",
+  "inputSchema": {
+    "type": "object",
+    "required": [
+      "ticket",
+      "target",
+      "dependsOn"
+    ],
+    "properties": {
+      "ticket": {
+        "type": "string",
+        "description": "The dependent ticket. Ticket ref: a path, key, wikilink, or distinguishing key ending; `.tt` and brackets optional."
+      },
+      "target": {
+        "type": "string",
+        "description": "The ticket it depends on. Ticket ref: a path, key, wikilink, or distinguishing key ending; `.tt` and brackets optional."
+      },
+      "dependsOn": {
+        "type": "boolean",
+        "description": "`true`: set or keep the dependency. `false`: remove it, and any block with it."
+      },
+      "blockedBy": {
+        "type": "boolean",
+        "description": "Whether `target` blocks `ticket`. `true`: set or keep the block. `false`: lift it; the dependency stays. Omit to leave the block as it is. Not allowed with `dependsOn: false`."
+      }
+    },
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "required": [
+      "tickets"
+    ],
+    "properties": {
+      "tickets": {
+        "type": "array",
+        "items": {
+          "$ref": "ticket-summary.schema.json"
+        },
+        "description": "Every ticket the call changed."
+      }
+    },
+    "additionalProperties": false
+  }
+}
