@@ -1,6 +1,6 @@
 {
   "name": "check",
-  "description": "Validate tickets: malformed frontmatter, types or statuses not in the configuration, links to missing or ambiguous tickets, dependency cycles, and blocks without a matching dependency. Without `ticket`, checks all tickets.",
+  "description": "Validate tickets: malformed frontmatter, types or statuses not in the configuration, links to missing or ambiguous tickets, dependency cycles, blocks without a matching dependency, and conflicting folder index tickets. Without `ticket`, checks all tickets.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -43,6 +43,7 @@
                 "ambiguous-link",
                 "cycle",
                 "block-without-dependency",
+                "index-conflict",
                 "missing-ticket"
               ]
             },
@@ -51,7 +52,7 @@
                 "error",
                 "warning"
               ],
-              "description": "`block-without-dependency` is a warning; the rest are errors."
+              "description": "`block-without-dependency` and `index-conflict` are warnings; the rest are errors. Index conflicts are reported at candidate ticket paths."
             },
             "message": {
               "type": "string"
