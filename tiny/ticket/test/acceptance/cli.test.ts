@@ -21,6 +21,7 @@ const OUTSIDE = "docs/other/unrelated.tt";
 function board(extra: Record<string, string> = {}) {
   return workspace({
     ".tiny-ticket.yaml": `paths: ["docs/**"]
+index: [objective]
 statuses:
   idea: { mmd-class: [idea], icon: "⚫" }
   running: { mmd-class: [in_progress], icon: "🟠" }
@@ -43,20 +44,20 @@ describe("tt export", () => {
     expect(await exists(cwd, "docs/goal/objective.tree.md")).toBe(true);
   });
 
-  test("exports only the selected root and its transitive dependencies", async () => {
+  test("exports only the selected root and its hierarchy, not outside dependencies", async () => {
     const cwd = await board({
       "docs/chain/root.tt.md": ticket(`type: change\nstatus: idea\ndependencies: ["[[${CLI}]]"]`, "# Chain root\n"),
     });
     expect((await tt(cwd, "export", "--root=docs/chain/root")).code).toBe(0);
     const text = await read(cwd, "docs/chain/root.tree.md");
     expect(text).toContain("Chain root");
-    expect(text).toContain("Build the CLI");
-    expect(text).toContain("Draft the API");
+    expect(text).not.toContain("Build the CLI");
+    expect(text).not.toContain("Draft the API");
     expect(text).not.toContain("Ship the goal");
     expect(text).not.toContain("Unrelated");
   });
 
-  test("writes a linked nested list of dependencies", async () => {
+  test("writes a linked nested list of hierarchy children", async () => {
     const cwd = await board();
     await tt(cwd, "export", `--root=${ROOT}`);
     const text = await read(cwd, "docs/goal/objective.tree.md");
@@ -68,6 +69,7 @@ describe("tt export", () => {
   test.each([
     ["blocked", "tt_api_change --> tt_objective"],
     ["ordinary", "tt_cli_change -.-> tt_objective"],
+    ["hierarchy", "tt_objective --- tt_api_change"],
   ])("renders a %s dependency edge", async (_kind, edge) => {
     const cwd = await board();
     await tt(cwd, "export", `--root=${ROOT}`);
