@@ -48,7 +48,7 @@ function resolveSummary(value: unknown): unknown {
   }
   return result;
 }
-const names = ["create", "query"] as const;
+const names = ["create", "query", "update"] as const;
 const tools = await Promise.all(names.map(async (name) => {
   const tool = await Bun.file(new URL(`${name}.json`, schemaDir)).json();
   const outputSchema = { ...(resolveSummary(tool.outputSchema) as object), $defs };
@@ -58,7 +58,7 @@ const tools = await Promise.all(names.map(async (name) => {
 const server = new Server({ name: "tiny-ticket", version: "0.1.0" }, { capabilities: { tools: {} } });
 server.setRequestHandler(ListToolsRequestSchema, () => ({ tools }));
 server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
-  if (params.name !== "create" && params.name !== "query") {
+  if (params.name !== "create" && params.name !== "query" && params.name !== "update") {
     return { isError: true, content: [{ type: "text", text: `Unknown tool: ${params.name}` }] };
   }
   try {

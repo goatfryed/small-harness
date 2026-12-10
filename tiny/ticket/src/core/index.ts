@@ -4,6 +4,7 @@ import { renderTree } from "./render.ts";
 import { matchesRef } from "./refs.ts";
 import { validateTickets, type Finding } from "./validate.ts";
 import { configuration, type Config } from "./config.ts";
+import { isAlias, isMap, isScalar, parseDocument, visit } from "yaml";
 
 export type ToolName = "query" | "update" | "assign" | "link" | "create" | "check";
 
@@ -104,6 +105,16 @@ async function tickets(cwd: string, paths: Bun.Glob[]): Promise<Ticket[]> {
   return all;
 }
 
+function resolveTicket(all: Ticket[], ref: string, label: string): Ticket {
+  const normalized = ref.replace(/^\[\[|\]\]$/g, "").replace(/\.md$/, "").replace(/\.tt$/, "") + ".tt";
+  const exact = all.find((ticket) => ticket.key === normalized);
+  const matches = exact ? [exact] : all.filter((ticket) => matchesRef(ticket.key, ref));
+  if (matches.length !== 1) {
+    throw new Error(`${label} ${ref} matches ${matches.length ? matches.map((t) => t.key).join(", ") : "no tickets"}`);
+  }
+  return matches[0]!;
+}
+
 function inputObject(input: unknown, allowed: string[]): Record<string, unknown> {
   if (!input || typeof input !== "object" || Array.isArray(input) ||
       Object.keys(input).some((key) => !allowed.includes(key))) throw new Error("Invalid tool input");
@@ -178,6 +189,60 @@ async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<T
   return all.find((ticket) => ticket.key === key) ?? summary(path, text);
 }
 
+async function update(input: unknown, cwd: string, config: Config): Promise<Ticket> {
+  const params = inputObject(input, ["ticket", "status"]);
+  if (typeof params.ticket !== "string" || typeof params.status !== "string") throw new Error("Invalid update input");
+  const ref = params.ticket.startsWith("[[") && params.ticket.endsWith("]]")
+    ? params.ticket.slice(2, -2) : params.ticket;
+  if (/[*?[]/.test(ref)) throw new Error("Invalid update input");
+  if (!Object.hasOwn(config.statuses, params.status)) throw new Error(`Unknown status: ${params.status}`);
+
+  const ticket = resolveTicket(await tickets(cwd, config.paths), params.ticket, "Ticket");
+  const path = join(cwd, ticket.path);
+  const text = await Bun.file(path).text();
+  const frontmatter = /^---\r?\n([\s\S]*?)^---(?:\r?\n|$)/m.exec(text);
+  if (!frontmatter || frontmatter.index !== 0) throw new Error("Ticket has no valid frontmatter");
+  const source = frontmatter[1]!;
+  const doc = parseDocument(source);
+  if (doc.errors.length || (doc.contents && !isMap(doc.contents))) throw new Error("Invalid ticket frontmatter");
+  const map = isMap(doc.contents) ? doc.contents : null;
+  const pair = map?.items.find((item) => item.key && "value" in item.key && item.key.value === "status");
+  if (pair?.value && !isScalar(pair.value) && !isAlias(pair.value)) {
+    throw new Error("Cannot safely update non-scalar status");
+  }
+  if (pair?.value && isScalar(pair.value) && pair.value.anchor) {
+    const anchor = pair.value.anchor;
+    let referenced = false;
+    visit(doc, (_key, node) => {
+      if (isAlias(node) && node.source === anchor) referenced = true;
+    });
+    if (referenced) throw new Error("Cannot safely update referenced status anchor");
+  }
+  const value = JSON.stringify(params.status);
+  let updated: string;
+  if (pair?.value && "range" in pair.value && pair.value.range) {
+    const [start, end] = pair.value.range;
+    const original = source.slice(start, end);
+    const blockComment = /^[|>][^\r\n]*?(\s+#[^\r\n]*)/.exec(original)?.[1] ?? "";
+    updated = source.slice(0, start) + (start === end ? " " : "") + value +
+      blockComment +
+      (original.endsWith("\n") ? (original.endsWith("\r\n") ? "\r\n" : "\n") : "") + source.slice(end);
+  } else if (map?.flow && map.range) {
+    const pos = map.range[1] - 1;
+    const prefix = source.slice(0, pos);
+    const last = map.items.at(-1);
+    const lastNode = last?.value ?? last?.key;
+    const tail = lastNode && "range" in lastNode && lastNode.range
+      ? source.slice(lastNode.range[1], pos).replace(/#[^\r\n]*/g, "") : "";
+    updated = prefix + (map.items.length && !/,/.test(tail) ? ", " : " ") + `status: ${value}` + source.slice(pos);
+  } else {
+    updated = source + `status: ${value}${text.startsWith("---\r\n") ? "\r\n" : "\n"}`;
+  }
+  const offset = frontmatter.index + frontmatter[0].indexOf("\n") + 1;
+  await writeFile(path, text.slice(0, offset) + updated + text.slice(offset + source.length));
+  return (await tickets(cwd, config.paths)).find((item) => item.key === ticket.key)!;
+}
+
 async function check(input: unknown, cwd: string, config: Config): Promise<{ findings: Finding[] }> {
   const params = inputObject(input, ["ticket"]);
   if (params.ticket !== undefined &&
@@ -195,13 +260,7 @@ async function check(input: unknown, cwd: string, config: Config): Promise<{ fin
 export async function exportTree(ref: string, options: ToolOptions): Promise<string> {
   const config = await configuration(options.cwd);
   const all = await tickets(options.cwd, config.paths);
-  const normalized = ref.replace(/^\[\[|\]\]$/g, "").replace(/\.md$/, "").replace(/\.tt$/, "") + ".tt";
-  const exact = all.find((ticket) => ticket.key === normalized);
-  const matches = exact ? [exact] : all.filter((ticket) => matchesRef(ticket.key, ref));
-  if (matches.length !== 1) {
-    throw new Error(`Root ${ref} matches ${matches.length ? matches.map((t) => t.key).join(", ") : "no tickets"}`);
-  }
-  const root = matches[0]!;
+  const root = resolveTicket(all, ref, "Root");
   const output = root.path.replace(/\.tt\.md$/, ".tree.md");
   await writeFile(join(options.cwd, output), renderTree(root, all, config.statuses));
   return output;
@@ -209,8 +268,9 @@ export async function exportTree(ref: string, options: ToolOptions): Promise<str
 
 /** Resolves to output matching the tool's `outputSchema`; a tool failure rejects with an `Error`. */
 export async function runTool(name: ToolName, input: unknown, options: ToolOptions): Promise<unknown> {
-  if (name !== "create" && name !== "query" && name !== "check") throw new NotImplementedError(`tool "${name}" is not implemented`);
+  if (name !== "create" && name !== "query" && name !== "check" && name !== "update") throw new NotImplementedError(`tool "${name}" is not implemented`);
   const config = await configuration(options.cwd);
   if (name === "check") return check(input, options.cwd, config);
+  if (name === "update") return update(input, options.cwd, config);
   return name === "create" ? create(input, options.cwd, config.paths) : query(input, options.cwd, config.paths);
 }

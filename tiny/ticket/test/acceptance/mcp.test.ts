@@ -37,11 +37,11 @@ describe("tt mcp", () => {
     await (await server?.catch(() => undefined))?.client.close();
   });
 
-  test("lists create and query with the contract's descriptions and input schemas", async () => {
+  test("lists create, query and update with the contract's descriptions and input schemas", async () => {
     const { client } = await session();
     const { tools } = await client.listTools();
 
-    expect(tools.map((t) => t.name).sort()).toEqual(["create", "query"]);
+    expect(tools.map((t) => t.name).sort()).toEqual(["create", "query", "update"]);
     for (const tool of tools) {
       const contract = await spec(tool.name);
       expect(tool.description).toBe(contract.description);
@@ -72,10 +72,10 @@ describe("tt mcp", () => {
     for (const tool of tools) {
       if (!tool.outputSchema) throw new Error(`Missing output schema for ${tool.name}`);
       const validate = new Ajv2020({ strict: false }).compile(tool.outputSchema);
-      const output = tool.name === "create" ? ticket : { tickets: [ticket] };
+      const output = tool.name !== "query" ? ticket : { tickets: [ticket] };
       expect(validate(output)).toBe(true);
       const invalid = { ...ticket, blockedBy: [{ key: "docs/two.tt" }] };
-      expect(validate(tool.name === "create" ? invalid : { tickets: [invalid] })).toBe(false);
+      expect(validate(tool.name !== "query" ? invalid : { tickets: [invalid] })).toBe(false);
     }
   });
 
@@ -98,6 +98,23 @@ describe("tt mcp", () => {
 
     expect(result.isError).toBeFalsy();
     expect((result.structuredContent as { tickets: { key: string }[] }).tickets.map((t) => t.key)).toEqual(["docs/one.tt"]);
+  });
+
+  test("update returns the changed ticket and errors for invalid statuses", async () => {
+    const cwd = await workspace({
+      ".tiny-ticket.yaml": `${config(["docs/**"])}statuses:\n  done: { mmd-class: [], icon: "" }\n`,
+      "docs/one.tt.md": "---\ntype: change\nstatus: open\n---\n# One\n",
+    });
+    const client = await connect(cwd);
+    try {
+      const result = await client.callTool({ name: "update", arguments: { ticket: "one", status: "done" } });
+      expect(result.isError).toBeFalsy();
+      expect(result.structuredContent).toMatchObject({ key: "docs/one.tt", status: "done" });
+      expect(JSON.parse(text(result))).toEqual(result.structuredContent);
+      expect((await client.callTool({ name: "update", arguments: { ticket: "one", status: "bad" } })).isError).toBe(true);
+    } finally {
+      await client.close();
+    }
   });
 
   test("a core error is a tool error with its message, and the server keeps serving", async () => {
