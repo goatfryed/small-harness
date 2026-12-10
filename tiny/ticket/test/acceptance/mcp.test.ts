@@ -66,7 +66,6 @@ describe("tt mcp", () => {
     const ticket = {
       key: "docs/one.tt", wikilink: "[[docs/one.tt]]", path: "docs/one.tt.md",
       title: null, type: "change", status: "open", assignee: null,
-      dependencies: [{ key: "docs/two.tt" }], dependents: [], blocks: [],
       blockedBy: [{ key: "docs/two.tt", status: null }],
     };
     for (const tool of tools) {
@@ -76,6 +75,8 @@ describe("tt mcp", () => {
       expect(validate(output)).toBe(true);
       const invalid = { ...ticket, blockedBy: [{ key: "docs/two.tt" }] };
       expect(validate(tool.name !== "query" ? invalid : { tickets: [invalid] })).toBe(false);
+      const unreadable = { ...ticket, blockedBy: null };
+      expect(validate(tool.name !== "query" ? unreadable : { tickets: [unreadable] })).toBe(true);
     }
   });
 
@@ -115,6 +116,11 @@ describe("tt mcp", () => {
       expect((await client.callTool({ name: "update", arguments: { ticket: "one", assignee: "alice" } })).structuredContent)
         .toMatchObject({ assignee: "alice" });
       expect((await client.callTool({ name: "update", arguments: { ticket: "one", assignee: "bob" } })).isError).toBe(true);
+      const blocked = await client.callTool({ name: "update", arguments: { ticket: "one", blockedBy: ["[[docs/missing.tt]]"] } });
+      expect(blocked.isError).toBeFalsy();
+      expect(blocked.structuredContent).toMatchObject({ blockedBy: [{ key: "docs/missing.tt", status: null }] });
+      const cleared = await client.callTool({ name: "update", arguments: { ticket: "one", blockedBy: [] } });
+      expect(cleared.structuredContent).toMatchObject({ blockedBy: [] });
     } finally {
       await client.close();
     }

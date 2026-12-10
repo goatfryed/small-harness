@@ -2,14 +2,13 @@ import { expect, test } from "bun:test";
 import type { Ticket } from "../src/core/index.ts";
 import { renderTree } from "../src/core/render.ts";
 
-function ticket(key: string, dependencies: string[] = [], options: {
-  title?: string; status?: string; blocks?: string[];
+function ticket(key: string, blockers: string[] | null = [], options: {
+  title?: string; status?: string;
 } = {}): Ticket {
   return {
     key, path: `${key}.md`, wikilink: `[[${key}]]`,
     title: options.title ?? key, type: "change", status: options.status ?? "idea", assignee: null,
-    dependencies: dependencies.map((key) => ({ key })), dependents: [],
-    blocks: (options.blocks ?? []).map((key) => ({ key })), blockedBy: [],
+    blockedBy: blockers?.map((key) => ({ key, status: null })) ?? null,
   };
 }
 
@@ -72,7 +71,7 @@ test("lengthens normalized collisions and preserves distinct natural IDs", () =>
     ["docs/ids/docs_ids_a_b_2.tt", "tt_docs_ids_a_b_2"],
   ]) {
     expect(lines).toContain(`${id}("${key}<br/>⚫")`);
-    expect(lines).toContain(`${id} -.-> tt_root`);
+    expect(lines).toContain(`${id} --> tt_root`);
     expect(lines).toContain(`click ${id} "${key}.md"`);
     expect(lines.find((line) => line.endsWith(" idea"))?.split(" ")[1]?.split(",")).toContain(id!);
   }
@@ -109,8 +108,8 @@ test("uses the same unique IDs in declarations, clicks, edges and classes", () =
   const ids = new Set(declarations);
   expect(ids.size).toBe(3);
   expect(ids.size).toBe(declarations.length);
-  expect(lines).toContain("tt_a_task -.-> tt_root");
-  expect(lines).toContain("tt_b_task -.-> tt_root");
+  expect(lines).toContain("tt_a_task --> tt_root");
+  expect(lines).toContain("tt_b_task --> tt_root");
   expect(lines).toContain('click tt_a_task "a/task.tt.md"');
   expect(lines).toContain('click tt_b_task "b/task.tt.md"');
   expect(lines).toContain("class tt_root,tt_a_task,tt_b_task idea");
@@ -128,11 +127,11 @@ test("unknown statuses use the fallback icon without a class", () => {
   expect(graph.split("\n").some((line) => line.startsWith("class "))).toBe(false);
 });
 
-test("lists hierarchy once and renders dependency and standalone block edges within it", () => {
+test("lists hierarchy once and renders blocker edges only within it", () => {
   const root = ticket("root.tt", ["a.tt", "outside/x.tt"]);
-  const a = ticket("a.tt", ["root.tt"], { blocks: ["root.tt", "group/b.tt"] });
-  const group = ticket("group.tt");
-  const b = ticket("group/b.tt", ["a.tt"], { blocks: ["group.tt"] });
+  const a = ticket("a.tt", ["root.tt"]);
+  const group = ticket("group.tt", ["group/b.tt"]);
+  const b = ticket("group/b.tt", ["a.tt"]);
   const outside = ticket("outside/x.tt");
   const outsideRoot = ticket("outside.tt");
   const text = renderTree(root, [root, a, group, b, outsideRoot, outside], statuses, ["root"]);
@@ -146,7 +145,7 @@ test("lists hierarchy once and renders dependency and standalone block edges wit
   expect(text).toContain("tt_root --- tt_group");
   expect(text).toContain("tt_group --- tt_b");
   expect(text).not.toContain("tt_root --- tt_b");
-  expect(text).toContain("tt_root -.-> tt_a");
+  expect(text).toContain("tt_root --> tt_a");
   expect(text).toContain("tt_a --> tt_b");
   expect(text).toContain("tt_b --> tt_group");
   expect(text.split("\n").filter((line) => line === "tt_a --> tt_b")).toHaveLength(1);
@@ -157,13 +156,14 @@ test("lists hierarchy once and renders dependency and standalone block edges wit
   expect(subtree).toContain("tt_b --> tt_group");
 });
 
-test("resolves shortened relationship links before drawing edges", () => {
+test("resolves blocker links by exact key and ignores missing links", () => {
   const root = ticket("docs/index.tt");
-  const a = ticket("docs/a.tt", ["b.tt"]);
-  const b = ticket("docs/b.tt", [], { blocks: ["a.tt", "c.tt"] });
-  const c = ticket("docs/c.tt");
-  const graph = renderTree(root, [root, a, b, c], statuses);
-  expect(graph).toContain("tt_b --> tt_a");
-  expect(graph).toContain("tt_b --> tt_c");
-  expect(graph).not.toContain("tt_b -.-> tt_a");
+  const a = ticket("docs/a.tt", ["docs/b.tt", "missing.tt", "duplicate.tt"]);
+  const b = ticket("docs/b.tt", null);
+  const c = ticket("docs/c.tt", ["docs/b.tt"]);
+  const duplicates = [ticket("docs/one/duplicate.tt"), ticket("docs/two/duplicate.tt"), ticket("docs/other/docs/b.tt")];
+  const graph = renderTree(root, [root, a, b, c, ...duplicates], statuses);
+  expect(graph).toContain("tt_docs_b --> tt_a");
+  expect(graph).toContain("tt_docs_b --> tt_c");
+  expect(graph.split("\n").filter((line) => line.endsWith("--> tt_a"))).toEqual(["tt_docs_b --> tt_a"]);
 });

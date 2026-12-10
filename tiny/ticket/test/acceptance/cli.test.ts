@@ -21,15 +21,15 @@ const OUTSIDE = "docs/other/unrelated.tt";
 function board(extra: Record<string, string> = {}) {
   return workspace({
     ".tiny-ticket.yaml": `paths: ["docs/**"]
-index: [objective]
+index: [objective, index]
 statuses:
   idea: { mmd-class: [idea], icon: "⚫" }
   running: { mmd-class: [in_progress], icon: "🟠" }
   done: { mmd-class: [done, attention], icon: "⚠️" }
 `,
-    [`${ROOT}.md`]: ticket(`type: objective\nstatus: running\ndependencies:\n  - "[[${API}]]"\n  - "[[${CLI}]]"`, "# Ship the goal\n"),
-    [`${API}.md`]: ticket(`type: change\nstatus: done\nblocks:\n  - "[[${ROOT}]]"\n  - "[[${CLI}]]"`, "# Draft the API\n"),
-    [`${CLI}.md`]: ticket(`type: change\nstatus: mystery\ndependencies:\n  - "[[${API}]]"`, "# Build the CLI\n"),
+    [`${ROOT}.md`]: ticket(`type: objective\nstatus: running\nblocked-by:\n  - "[[${API}]]"`, "# Ship the goal\n"),
+    [`${API}.md`]: ticket("type: change\nstatus: done", "# Draft the API\n"),
+    [`${CLI}.md`]: ticket(`type: change\nstatus: mystery\nblocked-by:\n  - "[[${API}]]"`, "# Build the CLI\n"),
     [`${OUTSIDE}.md`]: ticket("type: change\nstatus: idea", "# Unrelated\n"),
     ...extra,
   });
@@ -44,9 +44,9 @@ describe("tt export", () => {
     expect(await exists(cwd, "docs/goal/objective.tree.md")).toBe(true);
   });
 
-  test("exports only the selected root and its hierarchy, not outside dependencies", async () => {
+  test("exports only the selected root and its hierarchy, not outside blockers", async () => {
     const cwd = await board({
-      "docs/chain/root.tt.md": ticket(`type: change\nstatus: idea\ndependencies: ["[[${CLI}]]"]`, "# Chain root\n"),
+      "docs/chain/root.tt.md": ticket(`type: change\nstatus: idea\nblocked-by: ["[[${CLI}]]"]`, "# Chain root\n"),
     });
     expect((await tt(cwd, "export", "--root=docs/chain/root")).code).toBe(0);
     const text = await read(cwd, "docs/chain/root.tree.md");
@@ -68,9 +68,9 @@ describe("tt export", () => {
 
   test.each([
     ["blocked", "tt_api_change --> tt_objective"],
-    ["ordinary", "tt_cli_change -.-> tt_objective"],
+    ["blocked sibling", "tt_api_change --> tt_cli_change"],
     ["hierarchy", "tt_objective --- tt_api_change"],
-  ])("renders a %s dependency edge", async (_kind, edge) => {
+  ])("renders a %s edge", async (_kind, edge) => {
     const cwd = await board();
     await tt(cwd, "export", `--root=${ROOT}`);
     expect(await read(cwd, "docs/goal/objective.tree.md")).toContain(edge);
@@ -132,11 +132,11 @@ describe("tt check", () => {
 
   test("warnings do not cause failure", async () => {
     const cwd = await board({
-      "docs/warn/a.tt.md": ticket('type: change\nstatus: idea\nblocks: ["[[docs/warn/b.tt]]"]'),
-      "docs/warn/b.tt.md": ticket("type: change\nstatus: idea"),
+      "docs/warn/objective.tt.md": ticket("type: objective\nstatus: idea"),
+      "docs/warn/index.tt.md": ticket("type: objective\nstatus: idea"),
     });
-    const run = await tt(cwd, "check", "docs/warn/a.tt");
+    const run = await tt(cwd, "check", "docs/warn/objective.tt");
     expect(run.code).toBe(0);
-    expect(run.output).toContain("warning block-without-dependency");
+    expect(run.output).toContain("warning index-conflict");
   });
 });

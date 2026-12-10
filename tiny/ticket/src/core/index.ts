@@ -1,12 +1,12 @@
 import { mkdir, open, realpath, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { renderTree } from "./render.ts";
-import { matchesRef } from "./refs.ts";
+import { isFullWikilink, matchesRef } from "./refs.ts";
 import { validateTickets, type Finding } from "./validate.ts";
 import { configuration, type Config } from "./config.ts";
-import { isAlias, isMap, isScalar, parseDocument, visit } from "yaml";
+import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
 
-export type ToolName = "query" | "update" | "link" | "create" | "check";
+export type ToolName = "query" | "update" | "create" | "check";
 
 export interface ToolOptions {
   /** Where the configuration is read; keys and paths are relative to it. */
@@ -17,7 +17,6 @@ export class NotImplementedError extends Error {
   override name = "NotImplementedError";
 }
 
-type Relation = { key: string };
 export type Ticket = {
   key: string;
   wikilink: string;
@@ -26,10 +25,7 @@ export type Ticket = {
   type: string | null;
   status: string | null;
   assignee: string | null;
-  dependencies: Relation[] | null;
-  dependents: Relation[];
-  blocks: Relation[] | null;
-  blockedBy: (Relation & { status: string | null })[];
+  blockedBy: { key: string; status: string | null }[] | null;
 };
 
 function title(body: string): string | null {
@@ -63,14 +59,14 @@ function summary(path: string, text: string): Ticket {
       data = null;
     }
   }
-  function relations(field: string): Relation[] | null {
+  function blockers(): Ticket["blockedBy"] {
     if (!data) return null;
-    if (!Object.hasOwn(data, field)) return [];
-    const value = data[field];
+    if (!Object.hasOwn(data, "blocked-by")) return [];
+    const value = data["blocked-by"];
     if (!Array.isArray(value)) return null;
     return value
-      .filter((link): link is string => typeof link === "string" && /^\[\[[^\]]+\.tt\]\]$/.test(link))
-      .map((link) => ({ key: link.slice(2, -2) }));
+      .filter(isFullWikilink)
+      .map((link) => ({ key: link.slice(2, -2), status: null }));
   }
   const key = path.slice(0, -3);
   return {
@@ -79,8 +75,7 @@ function summary(path: string, text: string): Ticket {
     type: typeof data?.type === "string" ? data.type : null,
     status: typeof data?.status === "string" ? data.status : null,
     assignee: typeof data?.assignee === "string" ? data.assignee : null,
-    dependencies: relations("dependencies"), dependents: [],
-    blocks: relations("blocks"), blockedBy: [],
+    blockedBy: blockers(),
   };
 }
 
@@ -95,12 +90,7 @@ async function tickets(cwd: string, paths: Bun.Glob[]): Promise<Ticket[]> {
     summary(path, await Bun.file(join(cwd, path)).text())));
   const byKey = new Map(all.map((ticket) => [ticket.key, ticket]));
   for (const ticket of all) {
-    for (const { key } of ticket.dependencies ?? []) {
-      byKey.get(key)?.dependents.push({ key: ticket.key });
-    }
-    for (const { key } of ticket.blocks ?? []) {
-      byKey.get(key)?.blockedBy.push({ key: ticket.key, status: ticket.status });
-    }
+    for (const blocker of ticket.blockedBy ?? []) blocker.status = byKey.get(blocker.key)?.status ?? null;
   }
   return all;
 }
@@ -139,8 +129,8 @@ async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ 
     (params.status === undefined || (ticket.status !== null && (params.status as string[]).includes(ticket.status))) &&
     (params.type === undefined || (ticket.type !== null && (params.type as string[]).includes(ticket.type))) &&
     (params.assignee === undefined || (params.assignee as (string | null)[]).includes(ticket.assignee)) &&
-    (params.blocked === undefined || params.blocked === (ticket.blockedBy.length > 0)) &&
-    (params.blocking === undefined || params.blocking === ((ticket.blocks?.length ?? 0) > 0))
+    (params.blocked === undefined || params.blocked === ((ticket.blockedBy?.length ?? 0) > 0)) &&
+    (params.blocking === undefined || params.blocking === all.some((other) => other.blockedBy?.some(({ key }) => key === ticket.key)))
   ) };
 }
 
@@ -163,11 +153,12 @@ async function ticketDirectory(cwd: string, path: string): Promise<string> {
 }
 
 async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<Ticket> {
-  const params = inputObject(input, ["key", "type", "status", "body"]);
+  const params = inputObject(input, ["key", "type", "status", "body", "blockedBy"]);
   if (typeof params.key !== "string" || typeof params.type !== "string" ||
       typeof params.status !== "string" || typeof params.body !== "string") {
     throw new Error("Invalid create input");
   }
+  if (params.blockedBy !== undefined && !validBlockers(params.blockedBy)) throw new Error("Invalid blockedBy");
   if (!params.key || isAbsolute(params.key) || params.key.endsWith(".md") ||
       params.key.split("/").some((part) => !part || part === "." || part === "..")) {
     throw new Error("Invalid ticket key");
@@ -178,7 +169,8 @@ async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<T
   if (!paths.some((glob) => glob.match(path))) throw new Error(`Ticket is outside configured paths: ${path}`);
 
   const directory = await ticketDirectory(cwd, path);
-  const text = `---\n${Bun.YAML.stringify({ type: params.type, status: params.status }, null, 2)}\n---\n${params.body}`;
+  const data = { type: params.type, status: params.status, ...(params.blockedBy === undefined ? {} : { "blocked-by": params.blockedBy }) };
+  const text = `---\n${Bun.YAML.stringify(data, null, 2)}\n---\n${params.body}`;
   const file = await open(resolve(directory, path.split("/").at(-1)!), "wx");
   try {
     await file.writeFile(text);
@@ -189,12 +181,18 @@ async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<T
   return all.find((ticket) => ticket.key === key) ?? summary(path, text);
 }
 
+function validBlockers(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isFullWikilink);
+}
+
 async function update(input: unknown, cwd: string, config: Config): Promise<Ticket> {
-  const params = inputObject(input, ["ticket", "status", "assignee", "steal"]);
+  const params = inputObject(input, ["ticket", "status", "assignee", "steal", "blockedBy"]);
   const hasStatus = Object.hasOwn(params, "status");
   const hasAssignee = Object.hasOwn(params, "assignee");
-  if (typeof params.ticket !== "string" || (!hasStatus && !hasAssignee) ||
+  const hasBlockedBy = Object.hasOwn(params, "blockedBy");
+  if (typeof params.ticket !== "string" || (!hasStatus && !hasAssignee && !hasBlockedBy) ||
       (hasStatus && typeof params.status !== "string") ||
+      (hasBlockedBy && !validBlockers(params.blockedBy)) ||
       (hasAssignee && params.assignee !== null && typeof params.assignee !== "string") ||
       (Object.hasOwn(params, "steal") && (!hasAssignee || typeof params.steal !== "boolean"))) {
     throw new Error("Invalid update input");
@@ -208,9 +206,10 @@ async function update(input: unknown, cwd: string, config: Config): Promise<Tick
   if (hasAssignee && ticket.assignee !== null && ticket.assignee !== params.assignee && params.steal !== true) {
     throw new Error(`Ticket is assigned to ${ticket.assignee}`);
   }
-  const fields: [string, string | null][] = [];
+  const fields: [string, string | null | string[]][] = [];
   if (hasStatus) fields.push(["status", params.status as string]);
   if (hasAssignee && ticket.assignee !== params.assignee) fields.push(["assignee", params.assignee as string | null]);
+  if (hasBlockedBy) fields.push(["blocked-by", params.blockedBy as string[]]);
   if (!fields.length) return ticket;
   const path = join(cwd, ticket.path);
   const text = await Bun.file(path).text();
@@ -222,10 +221,10 @@ async function update(input: unknown, cwd: string, config: Config): Promise<Tick
     if (doc.errors.length || (doc.contents && !isMap(doc.contents))) throw new Error("Invalid ticket frontmatter");
     const map = isMap(doc.contents) ? doc.contents : null;
     const pair = map?.items.find((item) => item.key && "value" in item.key && item.key.value === field);
-    if (pair?.value && !isScalar(pair.value) && !isAlias(pair.value)) {
+    if (pair?.value && !isScalar(pair.value) && !isAlias(pair.value) && !(field === "blocked-by" && isSeq(pair.value))) {
       throw new Error(`Cannot safely update non-scalar ${field}`);
     }
-    if (pair?.value && isScalar(pair.value) && pair.value.anchor) {
+    if (pair?.value && (isScalar(pair.value) || isSeq(pair.value)) && pair.value.anchor) {
       const anchor = pair.value.anchor;
       let referenced = false;
       visit(doc, (_key, node) => {
@@ -237,6 +236,9 @@ async function update(input: unknown, cwd: string, config: Config): Promise<Tick
     if (pair?.value && "range" in pair.value && pair.value.range) {
       const [start, end] = pair.value.range;
       const original = source.slice(start, end);
+      if (field === "blocked-by" && isSeq(pair.value) && /(^|\s)#/.test(original)) {
+        throw new Error("Cannot safely update commented blocked-by list");
+      }
       const blockComment = /^[|>][^\r\n]*?(\s+#[^\r\n]*)/.exec(original)?.[1] ?? "";
       source = source.slice(0, start) + (start === end ? " " : "") + value +
         blockComment +

@@ -1,11 +1,10 @@
 import { dirname, relative } from "node:path";
 import type { Ticket } from "./index.ts";
 import { hierarchy } from "./hierarchy.ts";
-import { matchesRef } from "./refs.ts";
 
 type Statuses = Record<string, { "mmd-class": string[]; icon: string }>;
 type IdEntry = { key: string; parts: string[]; length: number };
-type Edge = { child: Ticket; parent: Ticket; blocked: boolean };
+type Edge = { blocker: Ticket; blocked: Ticket };
 type Tree = {
   nodes: Ticket[];
   edges: Edge[];
@@ -127,27 +126,12 @@ function walkTree(root: Ticket, tickets: Ticket[], indexNames: string[]): Tree {
   }
 
   visit(root, 0);
-  const resolve = (ref: string): Ticket | undefined => {
-    const matches = tickets.filter((ticket) => matchesRef(ticket.key, ref));
-    return matches.length === 1 ? matches[0] : undefined;
-  };
-  for (const parent of nodes.values()) {
-    for (const dependency of parent.dependencies ?? []) {
-      const resolved = resolve(dependency.key);
-      const child = resolved && nodes.get(resolved.key);
-      if (child) edges.push({
-        child, parent,
-        blocked: child.blocks?.some((block) => resolve(block.key)?.key === parent.key) ?? false,
-      });
-    }
-  }
-  for (const child of nodes.values()) {
-    for (const block of child.blocks ?? []) {
-      const resolved = resolve(block.key);
-      const parent = resolved && nodes.get(resolved.key);
-      if (parent && !parent.dependencies?.some((dependency) => resolve(dependency.key)?.key === child.key)) {
-        edges.push({ child, parent, blocked: true });
-      }
+  const byKey = new Map(tickets.map((ticket) => [ticket.key, ticket]));
+  for (const blocked of nodes.values()) {
+    for (const relation of blocked.blockedBy ?? []) {
+      const resolved = byKey.get(relation.key);
+      const blocker = resolved && nodes.get(resolved.key);
+      if (blocker) edges.push({ blocker, blocked });
     }
   }
   return { nodes: [...nodes.values()], edges, hierarchyEdges, items };
@@ -178,8 +162,8 @@ function renderNodes(nodes: Ticket[], ids: Map<string, string>, root: Ticket, st
 }
 
 function renderEdges(edges: Edge[], ids: Map<string, string>): string[] {
-  return edges.map(({ child, parent, blocked }) =>
-    `${ids.get(child.key)!} ${blocked ? "-->" : "-.->"} ${ids.get(parent.key)!}`);
+  return edges.map(({ blocker, blocked }) =>
+    `${ids.get(blocker.key)!} --> ${ids.get(blocked.key)!}`);
 }
 
 function renderClasses(nodes: Ticket[], ids: Map<string, string>, statuses: Statuses): string[] {
