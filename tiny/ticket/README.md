@@ -18,6 +18,8 @@ People read and edit the same files anywhere, such as in Obsidian.
 - **Dependencies:** a record of the tickets a ticket depends on.
 - **Blocks:** active locks a ticket holds on others. A ticket is blocked while another lists it in `blocks`;
   task processing assesses a block's effect and lifts it.
+- **Hierarchy:** tickets belong to their folder's index ticket, or the nearest index above it.
+  Dependencies and blocks are separate from this tree.
 
 ## Packages
 
@@ -39,6 +41,7 @@ register its server, and configure where tickets live:
 # .config/tiny-ticket.yaml (or .tiny-ticket.yaml, tiny-ticket.config.yaml)
 paths:
   - "docs/work/**"
+index: [objective, task, change, spike]
 ```
 
 Agents call the tools as `tinyticket_create` and `tinyticket_query`, or `tools.tinyticket.*` in Code Mode.

@@ -1,8 +1,9 @@
 import type { Ticket } from "./index.ts";
 import { matchesRef } from "./refs.ts";
+import { hierarchy } from "./hierarchy.ts";
 
 export type Finding = { path: string; rule: string; severity: "error" | "warning"; message: string };
-type Settings = { statuses: Record<string, unknown>; types?: string[] };
+type Settings = { statuses: Record<string, unknown>; types?: string[]; index?: string[] };
 
 function frontmatterFindings(path: string, text: string): Finding[] {
   const findings: Finding[] = [];
@@ -100,6 +101,15 @@ export function validateTickets(
   }
 
   const selected = all.filter((ticket) => !refs || refs.some((ref) => matchesRef(ticket.key, ref)));
+  const selectedKeys = new Set(selected.map((ticket) => ticket.key));
+  for (const { folder, candidates } of hierarchy(all, config.index ?? []).conflicts) {
+    for (const ticket of candidates) {
+      if (selectedKeys.has(ticket.key)) findings.push({
+        path: ticket.path, rule: "index-conflict", severity: "warning",
+        message: `Multiple index tickets for ${folder}: ${candidates.map((item) => item.key).join(", ")}; ${candidates[0]!.key} wins`,
+      });
+    }
+  }
   for (const ticket of selected) {
     findings.push(...ticketFindings(ticket, texts.get(ticket.path)!, config, resolveLink));
   }

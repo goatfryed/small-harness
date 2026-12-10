@@ -42,14 +42,18 @@ await tools.tinyticket.link({ ticket: t.key, target: "api-draft", dependsOn: tru
   also when the file is `.config/tiny-ticket.yaml`.
 - `paths`: globs of the ticket files tiny-ticket manages, such as `docs/work/**`.
   Lookups only consider `*.tt.md` files matching them, and `create` rejects a key whose file would not match.
+- `index`: optional additional index ticket names without `.tt.md`, such as `objective` or `change`.
+  `index.tt.md` is always an index, even when `index` is omitted.
 
 ```yaml
 # .tiny-ticket.yaml
 paths:
   - docs/work/**
+index: [objective, task, change, spike]
 ```
 
 - Settings used by single tools, such as `statuses`, are described with those tools.
+  The configuration shape is described in [config.schema.json](schemas/config.schema.json).
 
 ## Ticket files
 
@@ -78,8 +82,28 @@ paths:
 - A ticket's title is the text of the first `#` heading in its body, returned as `title`; there is no title field.
   The caller of `create` writes it as part of the body.
 - The frontmatter fields tiny-ticket manages are specified in [ticket.schema.json](schemas/ticket.schema.json).
-  [examples/board](examples/board) shows both layouts, run from that folder: `api-draft.tt.md` blocks `file-model/change.tt.md`,
-  which keeps its notes beside it.
+  [examples/board](examples/board), run from that folder, shows a folder-derived tree:
+  `objective.tt.md` is the parent of `api-draft.tt.md` and `file-model/change.tt.md`.
+  The API draft also blocks the file model, which keeps its notes beside it.
+
+## Hierarchy
+
+The hierarchy is derived from ticket locations, not from `dependencies`.
+Only configured ticket files participate.
+For each folder, its index ticket is selected in this order:
+
+1. The ticket beside the folder, such as `foo.tt.md` for `foo/`.
+2. A ticket inside it named `index.tt.md` or one of the configured `index` names, such as `foo/change.tt.md`.
+
+A ticket's parent is its folder's index, or the nearest ancestor folder's index when its folder has none.
+An index ticket is never its own parent: its parent is the nearest index above the folder it indexes.
+For example, `foo/bar.tt.md` is under `foo.tt.md`, `foo/awesome-probe.tt.md` is under `foo/change.tt.md`,
+and `party/tasks/mvp/task.tt.md` can be under `party/objective.tt.md`.
+Each ticket has at most one parent.
+
+`check` reports `index-conflict` warnings at candidate ticket paths when a folder has multiple index tickets inside it,
+or has both a beside and an inside index.
+The beside ticket wins the latter conflict.
 
 ## Keys and links
 
@@ -164,16 +188,18 @@ statuses:
 - `tt mcp` serves the ticket tools over stdio.
 - `tt check [ref...]` validates the selected tickets, or all configured tickets if no refs are given.
   Findings follow the [check contract](schemas/tools/check.json); errors give a non-zero exit status.
-- `tt export --root=<ref>` writes a [dependency tree](#export).
+- `tt export --root=<ref>` writes a [ticket tree](#export).
 
 ## Export
 
-`tt export` follows a root ticket's dependencies transitively and writes a linked Mermaid diagram and nested list.
+`tt export` follows the folder-derived hierarchy from a root ticket and writes a linked Mermaid diagram and nested list.
 The output is written beside the root, replacing `.tt.md` with `.tree.md`; an existing export is overwritten.
 
+Dependencies and blocks are drawn as separate edges, not used to select children.
+Only relationships whose endpoints are both in the exported subtree are drawn.
+Undirected lines show the folder-derived parent-child hierarchy.
 Arrows point from prerequisite to dependent: dotted for a dependency alone, solid when the prerequisite also blocks the dependent.
 The status icon appears on its own line in each node and beside each list entry.
-Repeated tickets link back to the same file without expanding their children again.
 
 ## Dependencies and blocks
 

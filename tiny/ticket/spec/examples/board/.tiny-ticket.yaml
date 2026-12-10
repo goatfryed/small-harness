@@ -1,3 +1,4 @@
 # Run tiny-ticket from this folder; keys and links are relative to it.
 paths:
   - "**"
+index: [objective, change]

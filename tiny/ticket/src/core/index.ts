@@ -277,7 +277,7 @@ export async function exportTree(ref: string, options: ToolOptions): Promise<str
   const all = await tickets(options.cwd, config.paths);
   const root = resolveTicket(all, ref, "Root");
   const output = root.path.replace(/\.tt\.md$/, ".tree.md");
-  await writeFile(join(options.cwd, output), renderTree(root, all, config.statuses));
+  await writeFile(join(options.cwd, output), renderTree(root, all, config.statuses, config.index));
   return output;
 }
 
