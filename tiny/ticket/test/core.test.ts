@@ -1,19 +1,19 @@
 import { expect, test } from "bun:test";
 import { mkdir, symlink } from "node:fs/promises";
 import { join } from "node:path";
-import { NotImplementedError, runTool } from "../src/core/index.ts";
+import { NotImplementedError, runTool, type ToolName } from "../src/core/index.ts";
 import { config, ticket, workspace } from "./acceptance/harness.ts";
 
 test("null relations are unreadable and valid links retain a null blocker status", async () => {
   const cwd = await workspace({
     ".tiny-ticket.yaml": config(["docs/**"]),
-    "docs/blocker.tt.md": ticket('dependencies: null\nblocks:\n  - "[[docs/target.tt]]"'),
-    "docs/target.tt.md": ticket("type: change\nstatus: open\nblocks: null"),
+    "docs/blocker.tt.md": ticket("blocked-by: null"),
+    "docs/target.tt.md": ticket('type: change\nstatus: open\nblocked-by:\n  - "[[docs/blocker.tt]]"'),
   });
-  const result = await runTool("query", {}, { cwd }) as { tickets: { key: string; dependencies: unknown; blocks: unknown; blockedBy: unknown }[] };
-  expect(result.tickets.find((t) => t.key === "docs/blocker.tt")?.dependencies).toBeNull();
+  const result = await runTool("query", {}, { cwd }) as { tickets: { key: string; blockedBy: unknown }[] };
+  expect(result.tickets.find((t) => t.key === "docs/blocker.tt")?.blockedBy).toBeNull();
   expect(result.tickets.find((t) => t.key === "docs/target.tt")).toMatchObject({
-    blocks: null, blockedBy: [{ key: "docs/blocker.tt", status: null }],
+    blockedBy: [{ key: "docs/blocker.tt", status: null }],
   });
 });
 
@@ -32,7 +32,7 @@ test("empty frontmatter has missing fields and retains the body title", async ()
     "docs/empty.tt.md": "---\n---\n# Title\n",
   });
   const result = await runTool("query", {}, { cwd }) as { tickets: unknown[] };
-  expect(result.tickets[0]).toMatchObject({ title: "Title", type: null, dependencies: [], blocks: [] });
+  expect(result.tickets[0]).toMatchObject({ title: "Title", type: null, blockedBy: [] });
 });
 
 test("create refuses a directory symlink outside the working directory", async () => {
@@ -44,6 +44,6 @@ test("create refuses a directory symlink outside the working directory", async (
   expect(await Bun.file(join(outside, "x.tt.md")).exists()).toBe(false);
 });
 
-test("unimplemented tools do not require configuration", async () => {
-  await expect(runTool("link", {}, { cwd: "/nonexistent" })).rejects.toBeInstanceOf(NotImplementedError);
+test("removed tools do not require configuration", async () => {
+  await expect(runTool("link" as ToolName, {}, { cwd: "/nonexistent" })).rejects.toBeInstanceOf(NotImplementedError);
 });

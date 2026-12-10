@@ -1,6 +1,6 @@
 {
   "name": "query",
-  "description": "Find tickets by key, status, type, and blocks. All filters combine. Use `scope` to include parts of their bodies. Use `blocked: false` for tickets nothing blocks, or `status` with `blocking: true` to find blocks that may be stale.",
+  "description": "Find tickets by key, status, type, assignee, and blocker link existence. All filters combine. Use `scope` to include parts of their bodies. Filter blocker statuses from the results in Code Mode.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -37,11 +37,11 @@
       },
       "blocked": {
         "type": "boolean",
-        "description": "Only tickets some ticket blocks (`true`), or that nothing blocks (`false`)."
+        "description": "Only tickets with blocker links (`true`), or without them (`false`)."
       },
       "blocking": {
         "type": "boolean",
-        "description": "Only tickets that block others (`true`), or that block nothing (`false`)."
+        "description": "Only tickets linked as blockers by other tickets (`true`), or not linked as blockers (`false`)."
       },
       "scope": {
         "type": "array",

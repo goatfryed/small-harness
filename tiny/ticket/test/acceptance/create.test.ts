@@ -65,12 +65,32 @@ describe("create", () => {
       type: "change",
       status: "refined",
       assignee: null,
-      dependencies: [],
-      dependents: [],
-      blocks: [],
       blockedBy: [],
     });
   });
+
+  test("writes full blocker wikilinks and returns their current statuses", async () => {
+    const cwd = await workspace({
+      ".tiny-ticket.yaml": config(["docs/work/**"]),
+      "docs/work/other/blocker.tt.md": ticket("type: change\nstatus: accepted"),
+    });
+    const blockedBy = ["[[docs/work/other/blocker.tt]]", "[[docs/work/missing.tt]]"];
+    const created = await callTool("create", { ...base, key: "docs/work/tasks/x", blockedBy }, { cwd });
+    expect(parseTicket(await read(cwd, "docs/work/tasks/x.tt.md")).frontmatter["blocked-by"]).toEqual(blockedBy);
+    expect(created.blockedBy).toEqual([
+      { key: "docs/work/other/blocker.tt", status: "accepted" },
+      { key: "docs/work/missing.tt", status: null },
+    ]);
+    expect(await outputErrors("create", created)).toEqual([]);
+  });
+
+  test.each(["docs/work/blocker.tt", "[[docs/work/blocker]]", "[[docs/work/blocker.tt.md]]"])(
+    "rejects a blocker that is not a full ticket wikilink: %s", async (blocker) => {
+      const cwd = await board();
+      await toolError(callTool("create", { ...base, key: "docs/work/tasks/x", blockedBy: [blocker] }, { cwd }));
+      expect(await exists(cwd, "docs/work/tasks/x.tt.md")).toBe(false);
+    },
+  );
 
   test("returns no body parts", async () => {
     const cwd = await board();

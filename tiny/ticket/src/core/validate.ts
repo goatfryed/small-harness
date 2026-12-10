@@ -1,5 +1,5 @@
 import type { Ticket } from "./index.ts";
-import { matchesRef } from "./refs.ts";
+import { isFullWikilink, matchesRef } from "./refs.ts";
 import { hierarchy } from "./hierarchy.ts";
 
 export type Finding = { path: string; rule: string; severity: "error" | "warning"; message: string };
@@ -24,26 +24,16 @@ function frontmatterFindings(path: string, text: string): Finding[] {
     if (typeof fields[field] !== "string") add(`${field} must be a string`);
   }
   for (const field of ["dependencies", "blocks"]) {
-    const value = fields[field];
-    if (value !== undefined && (!Array.isArray(value) ||
-        !value.every((item) => typeof item === "string" && /^\[\[[^\]]+\.tt\]\]$/.test(item)))) {
-      add(`${field} must be a list of ticket wikilinks`);
-    }
+    if (Object.hasOwn(fields, field)) findings.push({
+      path, rule: "unknown-field", severity: "error", message: `Unknown field: ${field}`,
+    });
+  }
+  const blockedBy = fields["blocked-by"];
+  if (blockedBy !== undefined && (!Array.isArray(blockedBy) ||
+      !blockedBy.every(isFullWikilink))) {
+    add("blocked-by must be a list of ticket wikilinks");
   }
   return findings;
-}
-
-function isInCycle(ticket: Ticket, resolveLink: (key: string) => Ticket[]): boolean {
-  const visited = new Set<string>();
-  const reachesSelf = (current: Ticket): boolean => {
-    if (visited.has(current.key)) return false;
-    visited.add(current.key);
-    return (current.dependencies ?? []).some(({ key }) => {
-      const matches = resolveLink(key);
-      return matches.length === 1 && (matches[0] === ticket || reachesSelf(matches[0]!));
-    });
-  };
-  return reachesSelf(ticket);
 }
 
 function linkFindings(ticket: Ticket, resolveLink: (key: string) => Ticket[]): Finding[] {
@@ -52,7 +42,7 @@ function linkFindings(ticket: Ticket, resolveLink: (key: string) => Ticket[]): F
     findings.push({ path: ticket.path, rule, severity, message });
   };
 
-  for (const { key } of [...ticket.dependencies ?? [], ...ticket.blocks ?? []]) {
+  for (const { key } of ticket.blockedBy ?? []) {
     const matches = resolveLink(key);
     if (!matches.length) add("missing-link", `No ticket matches ${key}`);
     else if (matches.length > 1) {
@@ -60,12 +50,6 @@ function linkFindings(ticket: Ticket, resolveLink: (key: string) => Ticket[]): F
     }
   }
 
-  for (const { key } of ticket.blocks ?? []) {
-    const matches = resolveLink(key);
-    if (matches.length === 1 && !matches[0]!.dependencies?.some((dep) => resolveLink(dep.key).includes(ticket))) {
-      add("block-without-dependency", `${key} does not depend on ${ticket.key}`, "warning");
-    }
-  }
   return findings;
 }
 
@@ -82,20 +66,17 @@ function ticketFindings(
   }
 
   findings.push(...linkFindings(ticket, resolveLink));
-  if (isInCycle(ticket, resolveLink)) {
-    findings.push({ path: ticket.path, rule: "cycle", severity: "error", message: "Ticket is part of a dependency cycle" });
-  }
   return findings;
 }
 
 export function validateTickets(
   all: Ticket[], texts: Map<string, string>, config: Settings, refs?: string[],
 ): { findings: Finding[] } {
-  const resolveLink = (key: string) => all.filter((ticket) => matchesRef(ticket.key, key));
+  const resolveLink = (key: string) => all.filter((ticket) => ticket.key === key);
   const findings: Finding[] = [];
 
   for (const ref of refs ?? []) {
-    if (!resolveLink(ref).length) {
+    if (!all.some((ticket) => matchesRef(ticket.key, ref))) {
       findings.push({ path: ref, rule: "missing-ticket", severity: "error", message: `No ticket matches ${ref}` });
     }
   }
