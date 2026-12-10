@@ -10,9 +10,6 @@
     "type",
     "status",
     "assignee",
-    "dependencies",
-    "dependents",
-    "blocks",
     "blockedBy"
   ],
   "properties": {
@@ -54,56 +51,17 @@
       ],
       "description": "Who holds the ticket, or `null`. Any string; tiny-ticket does not validate identities."
     },
-    "dependencies": {
-      "type": [
-        "array",
-        "null"
-      ],
-      "description": "Tickets this one depends on. A record; it does not block by itself.",
-      "items": {
-        "$ref": "#/$defs/relation"
-      }
-    },
-    "dependents": {
-      "type": "array",
-      "description": "Tickets that depend on this one. Derived, never stored.",
-      "items": {
-        "$ref": "#/$defs/relation"
-      }
-    },
-    "blocks": {
-      "type": [
-        "array",
-        "null"
-      ],
-      "description": "Tickets this one actively blocks. Stored on this ticket.",
-      "items": {
-        "$ref": "#/$defs/relation"
-      }
-    },
     "blockedBy": {
-      "type": "array",
-      "description": "Tickets whose `blocks` list this one, with their status, so you can judge whether a block is still meant. Derived, never stored.",
+      "type": ["array", "null"],
+      "description": "One-hop blockers from this ticket's `blocked-by` links, with their current status. Missing blockers have null status; a malformed list reads as null.",
       "items": {
-        "allOf": [
-          {
-            "$ref": "#/$defs/relation"
-          },
-          {
-            "type": "object",
-            "required": [
-              "status"
-            ],
-            "properties": {
-              "status": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              }
-            }
-          }
-        ]
+        "type": "object",
+        "required": ["key", "status"],
+        "properties": {
+          "key": { "type": "string" },
+          "status": { "type": ["string", "null"] }
+        },
+        "additionalProperties": false
       }
     },
     "toc": {
@@ -156,18 +114,5 @@
       }
     }
   },
-  "additionalProperties": false,
-  "$defs": {
-    "relation": {
-      "type": "object",
-      "required": [
-        "key"
-      ],
-      "properties": {
-        "key": {
-          "type": "string"
-        }
-      }
-    }
-  }
+  "additionalProperties": false
 }

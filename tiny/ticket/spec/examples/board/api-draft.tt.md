@@ -1,8 +1,6 @@
 ---
 type: spike
 status: review
-blocks:
-  - "[[file-model/change.tt]]"
 ---
 # Draft the tool API
 

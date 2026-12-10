@@ -1,6 +1,6 @@
 {
   "name": "update",
-  "description": "Update a ticket's status or assignee. Replacing or clearing another assignee requires steal. Changes only the given fields.",
+  "description": "Update a ticket's status, assignee, or blockers. Replacing or clearing another assignee requires steal. Changes only the given fields.",
   "inputSchema": {
     "type": "object",
     "required": [
@@ -22,11 +22,20 @@
       "steal": {
         "type": "boolean",
         "description": "Allow replacing or clearing an existing assignee."
+      },
+      "blockedBy": {
+        "type": "array",
+        "description": "Replace all blockers with these full ticket wikilinks; an empty array clears them.",
+        "items": {
+          "type": "string",
+          "pattern": "^\\[\\[(?!\\.\\.?/)(?!.*/\\.\\.?/)[^/\\[\\]*?]+(?:/[^/\\[\\]*?]+)*\\.tt\\]\\]$"
+        }
       }
     },
     "anyOf": [
       { "required": ["status"] },
-      { "required": ["assignee"] }
+      { "required": ["assignee"] },
+      { "required": ["blockedBy"] }
     ],
     "dependentRequired": { "steal": ["assignee"] },
     "additionalProperties": false

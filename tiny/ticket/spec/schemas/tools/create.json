@@ -1,6 +1,6 @@
 {
   "name": "create",
-  "description": "Create a ticket at `{key}.md` with the given body, creating folders as needed. Fails if the file exists or does not match the configured `paths`. Get the body's structure and the key convention from the skill for its type. Link dependencies afterwards with `link`.",
+  "description": "Create a ticket at `{key}.md` with the given body, creating folders as needed. Fails if the file exists or does not match the configured `paths`. Get the body's structure and the key convention from the skill for its type.",
   "inputSchema": {
     "type": "object",
     "required": [
@@ -25,6 +25,14 @@
       "status": {
         "type": "string",
         "description": "Initial status. Defaults to the first configured status."
+      },
+      "blockedBy": {
+        "type": "array",
+        "description": "Blockers as full ticket wikilinks, stored as `blocked-by`.",
+        "items": {
+          "type": "string",
+          "pattern": "^\\[\\[(?!\\.\\.?/)(?!.*/\\.\\.?/)[^/\\[\\]*?]+(?:/[^/\\[\\]*?]+)*\\.tt\\]\\]$"
+        }
       }
     },
     "additionalProperties": false
