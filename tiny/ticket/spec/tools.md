@@ -13,8 +13,7 @@ This document describes the behavior the schemas cannot express.
 | Tool | Purpose |
 | --- | --- |
 | [`query`](schemas/tools/query.json) `({ ticket?, status?, type?, assignee?, blocked?, blocking?, scope? })` → TicketSummary[] | Tickets matching the filters, optionally with parts of their bodies. |
-| [`update`](schemas/tools/update.json) `({ ticket, status })` → TicketSummary | Set a ticket's status; more fields may follow. |
-| [`assign`](schemas/tools/assign.json) `({ ticket, identity, steal? })` → TicketSummary | Assign or unassign a ticket; refuses to take it from someone else without `steal`. |
+| [`update`](schemas/tools/update.json) `({ ticket, status?, assignee?, steal? })` → TicketSummary | Set a ticket's status or assignee, with a guard against taking it from someone else. |
 | [`link`](schemas/tools/link.json) `({ ticket, target, dependsOn, blockedBy? })` → `{ tickets }` | Set or remove a dependency and the block on it, from the dependent side. |
 | [`create`](schemas/tools/create.json) `({ key, type, body, status? })` → TicketSummary | Create `{key}.tt.md` with a caller-written body. |
 | [`check`](schemas/tools/check.json) `({ ticket? })` → `{ findings }` | Validate tickets against the configuration and dependency rules. |
@@ -86,7 +85,7 @@ paths:
 
 - Tools take a **ticket ref**: a path, a key, a wikilink, or a key ending that tells the ticket apart,
   such as `adr-writing/change`. `.tt` and the brackets are optional, so `change`, `change.tt`, and `[[change.tt]]` are the same.
-- Tools that change a ticket (`update`, `assign`, `link`) need a ref that resolves to exactly one ticket.
+- Tools that change a ticket (`update`, `link`) need a ref that resolves to exactly one ticket.
   There, an exact key match wins over endings, so a ticket in the working directory itself stays addressable by its key.
   A ref that resolves to none or several is an error naming the candidates.
 - The `ticket` filter of `query` and `check` is generous: each entry matches every ticket it could mean,
@@ -99,7 +98,7 @@ paths:
 
 - The core writes frontmatter only, except that `create` writes the body it is given.
   It keeps unknown frontmatter fields, comments, and the body as written.
-  `update` changes only the given fields; `assign` changes only `assignee`; `link` changes only `dependencies` and `blocks`.
+  `update` changes only the given fields; `link` changes only `dependencies` and `blocks`.
 - Templates and writing instructions live in skills, not in tiny-ticket.
   The caller of `create` gets the body's structure from the skill for the ticket's type.
 - Ticket state is read from the files on every call; there is no database or cache to keep in sync.
@@ -135,8 +134,9 @@ tiny-ticket reads the body for this but never writes it.
 
 - A ticket has at most one assignee, stored as `assignee` in frontmatter.
   An identity is any string, such as `developer`, a session ID, or an e-mail address; tiny-ticket does not validate it.
-- `assign` refuses to change an assignee to a different identity or to `null` unless `steal` is set,
+- `update` refuses to change an assignee to a different identity or to `null` unless `steal` is true,
   and names the current assignee in the error. Assigning the current assignee again changes nothing.
+- `steal` without `assignee` is invalid.
 - The check and the write are not atomic across processes: two callers racing for an unassigned ticket can both succeed,
   and the later write wins. Coordinate assignment through one caller, such as a lead, when that matters.
 

@@ -45,5 +45,5 @@ test("create refuses a directory symlink outside the working directory", async (
 });
 
 test("unimplemented tools do not require configuration", async () => {
-  await expect(runTool("assign", {}, { cwd: "/nonexistent" })).rejects.toBeInstanceOf(NotImplementedError);
+  await expect(runTool("link", {}, { cwd: "/nonexistent" })).rejects.toBeInstanceOf(NotImplementedError);
 });

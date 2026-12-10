@@ -6,7 +6,7 @@ import { validateTickets, type Finding } from "./validate.ts";
 import { configuration, type Config } from "./config.ts";
 import { isAlias, isMap, isScalar, parseDocument, visit } from "yaml";
 
-export type ToolName = "query" | "update" | "assign" | "link" | "create" | "check";
+export type ToolName = "query" | "update" | "link" | "create" | "check";
 
 export interface ToolOptions {
   /** Where the configuration is read; keys and paths are relative to it. */
@@ -190,56 +190,71 @@ async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<T
 }
 
 async function update(input: unknown, cwd: string, config: Config): Promise<Ticket> {
-  const params = inputObject(input, ["ticket", "status"]);
-  if (typeof params.ticket !== "string" || typeof params.status !== "string") throw new Error("Invalid update input");
+  const params = inputObject(input, ["ticket", "status", "assignee", "steal"]);
+  const hasStatus = Object.hasOwn(params, "status");
+  const hasAssignee = Object.hasOwn(params, "assignee");
+  if (typeof params.ticket !== "string" || (!hasStatus && !hasAssignee) ||
+      (hasStatus && typeof params.status !== "string") ||
+      (hasAssignee && params.assignee !== null && typeof params.assignee !== "string") ||
+      (Object.hasOwn(params, "steal") && (!hasAssignee || typeof params.steal !== "boolean"))) {
+    throw new Error("Invalid update input");
+  }
   const ref = params.ticket.startsWith("[[") && params.ticket.endsWith("]]")
     ? params.ticket.slice(2, -2) : params.ticket;
   if (/[*?[]/.test(ref)) throw new Error("Invalid update input");
-  if (!Object.hasOwn(config.statuses, params.status)) throw new Error(`Unknown status: ${params.status}`);
+  if (hasStatus && !Object.hasOwn(config.statuses, params.status as string)) throw new Error(`Unknown status: ${params.status}`);
 
   const ticket = resolveTicket(await tickets(cwd, config.paths), params.ticket, "Ticket");
+  if (hasAssignee && ticket.assignee !== null && ticket.assignee !== params.assignee && params.steal !== true) {
+    throw new Error(`Ticket is assigned to ${ticket.assignee}`);
+  }
+  const fields: [string, string | null][] = [];
+  if (hasStatus) fields.push(["status", params.status as string]);
+  if (hasAssignee && ticket.assignee !== params.assignee) fields.push(["assignee", params.assignee as string | null]);
+  if (!fields.length) return ticket;
   const path = join(cwd, ticket.path);
   const text = await Bun.file(path).text();
   const frontmatter = /^---\r?\n([\s\S]*?)^---(?:\r?\n|$)/m.exec(text);
   if (!frontmatter || frontmatter.index !== 0) throw new Error("Ticket has no valid frontmatter");
-  const source = frontmatter[1]!;
-  const doc = parseDocument(source);
-  if (doc.errors.length || (doc.contents && !isMap(doc.contents))) throw new Error("Invalid ticket frontmatter");
-  const map = isMap(doc.contents) ? doc.contents : null;
-  const pair = map?.items.find((item) => item.key && "value" in item.key && item.key.value === "status");
-  if (pair?.value && !isScalar(pair.value) && !isAlias(pair.value)) {
-    throw new Error("Cannot safely update non-scalar status");
-  }
-  if (pair?.value && isScalar(pair.value) && pair.value.anchor) {
-    const anchor = pair.value.anchor;
-    let referenced = false;
-    visit(doc, (_key, node) => {
-      if (isAlias(node) && node.source === anchor) referenced = true;
-    });
-    if (referenced) throw new Error("Cannot safely update referenced status anchor");
-  }
-  const value = JSON.stringify(params.status);
-  let updated: string;
-  if (pair?.value && "range" in pair.value && pair.value.range) {
-    const [start, end] = pair.value.range;
-    const original = source.slice(start, end);
-    const blockComment = /^[|>][^\r\n]*?(\s+#[^\r\n]*)/.exec(original)?.[1] ?? "";
-    updated = source.slice(0, start) + (start === end ? " " : "") + value +
-      blockComment +
-      (original.endsWith("\n") ? (original.endsWith("\r\n") ? "\r\n" : "\n") : "") + source.slice(end);
-  } else if (map?.flow && map.range) {
-    const pos = map.range[1] - 1;
-    const prefix = source.slice(0, pos);
-    const last = map.items.at(-1);
-    const lastNode = last?.value ?? last?.key;
-    const tail = lastNode && "range" in lastNode && lastNode.range
-      ? source.slice(lastNode.range[1], pos).replace(/#[^\r\n]*/g, "") : "";
-    updated = prefix + (map.items.length && !/,/.test(tail) ? ", " : " ") + `status: ${value}` + source.slice(pos);
-  } else {
-    updated = source + `status: ${value}${text.startsWith("---\r\n") ? "\r\n" : "\n"}`;
+  let source = frontmatter[1]!;
+  for (const [field, newValue] of fields) {
+    const doc = parseDocument(source);
+    if (doc.errors.length || (doc.contents && !isMap(doc.contents))) throw new Error("Invalid ticket frontmatter");
+    const map = isMap(doc.contents) ? doc.contents : null;
+    const pair = map?.items.find((item) => item.key && "value" in item.key && item.key.value === field);
+    if (pair?.value && !isScalar(pair.value) && !isAlias(pair.value)) {
+      throw new Error(`Cannot safely update non-scalar ${field}`);
+    }
+    if (pair?.value && isScalar(pair.value) && pair.value.anchor) {
+      const anchor = pair.value.anchor;
+      let referenced = false;
+      visit(doc, (_key, node) => {
+        if (isAlias(node) && node.source === anchor) referenced = true;
+      });
+      if (referenced) throw new Error(`Cannot safely update referenced ${field} anchor`);
+    }
+    const value = JSON.stringify(newValue);
+    if (pair?.value && "range" in pair.value && pair.value.range) {
+      const [start, end] = pair.value.range;
+      const original = source.slice(start, end);
+      const blockComment = /^[|>][^\r\n]*?(\s+#[^\r\n]*)/.exec(original)?.[1] ?? "";
+      source = source.slice(0, start) + (start === end ? " " : "") + value +
+        blockComment +
+        (original.endsWith("\n") ? (original.endsWith("\r\n") ? "\r\n" : "\n") : "") + source.slice(end);
+    } else if (map?.flow && map.range) {
+      const pos = map.range[1] - 1;
+      const prefix = source.slice(0, pos);
+      const last = map.items.at(-1);
+      const lastNode = last?.value ?? last?.key;
+      const tail = lastNode && "range" in lastNode && lastNode.range
+        ? source.slice(lastNode.range[1], pos).replace(/#[^\r\n]*/g, "") : "";
+      source = prefix + (map.items.length && !/,/.test(tail) ? ", " : " ") + `${field}: ${value}` + source.slice(pos);
+    } else {
+      source += `${field}: ${value}${text.startsWith("---\r\n") ? "\r\n" : "\n"}`;
+    }
   }
   const offset = frontmatter.index + frontmatter[0].indexOf("\n") + 1;
-  await writeFile(path, text.slice(0, offset) + updated + text.slice(offset + source.length));
+  await writeFile(path, text.slice(0, offset) + source + text.slice(offset + frontmatter[1]!.length));
   return (await tickets(cwd, config.paths)).find((item) => item.key === ticket.key)!;
 }
 
