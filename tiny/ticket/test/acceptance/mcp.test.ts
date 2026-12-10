@@ -112,6 +112,9 @@ describe("tt mcp", () => {
       expect(result.structuredContent).toMatchObject({ key: "docs/one.tt", status: "done" });
       expect(JSON.parse(text(result))).toEqual(result.structuredContent);
       expect((await client.callTool({ name: "update", arguments: { ticket: "one", status: "bad" } })).isError).toBe(true);
+      expect((await client.callTool({ name: "update", arguments: { ticket: "one", assignee: "alice" } })).structuredContent)
+        .toMatchObject({ assignee: "alice" });
+      expect((await client.callTool({ name: "update", arguments: { ticket: "one", assignee: "bob" } })).isError).toBe(true);
     } finally {
       await client.close();
     }
