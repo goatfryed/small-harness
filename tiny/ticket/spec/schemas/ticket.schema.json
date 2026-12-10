@@ -21,7 +21,6 @@
         "string",
         "null"
       ],
-      "minLength": 1,
       "description": "Who holds the ticket: any string, not validated. Missing or `null` means unassigned."
     },
     "dependencies": {
