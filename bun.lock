@@ -9,6 +9,7 @@
       "name": "@small-harness/smh",
       "version": "0.0.0-develop",
       "bin": {
+        "small-harness": "src/cli.ts",
         "smh": "src/cli.ts",
       },
       "dependencies": {
