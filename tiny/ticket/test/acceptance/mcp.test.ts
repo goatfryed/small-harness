@@ -103,7 +103,7 @@ describe("tt mcp", () => {
 
   test("update returns the changed ticket and errors for invalid statuses", async () => {
     const cwd = await workspace({
-      ".tiny-ticket.yaml": `${config(["docs/**"])}statuses:\n  done: { mmd-class: [], icon: "" }\n`,
+      ".tiny-ticket.yaml": `${config(["docs/**"])}roles: [worker]\nstatuses:\n  done: { mmd-class: [], icon: "" }\n`,
       "docs/one.tt.md": "---\ntype: change\nstatus: open\n---\n# One\n",
     });
     const client = await connect(cwd);
@@ -113,9 +113,9 @@ describe("tt mcp", () => {
       expect(result.structuredContent).toMatchObject({ key: "docs/one.tt", status: "done" });
       expect(JSON.parse(text(result))).toEqual(result.structuredContent);
       expect((await client.callTool({ name: "update", arguments: { ticket: "one", status: "bad" } })).isError).toBe(true);
-      expect((await client.callTool({ name: "update", arguments: { ticket: "one", assignee: "alice" } })).structuredContent)
-        .toMatchObject({ assignee: "alice" });
-      expect((await client.callTool({ name: "update", arguments: { ticket: "one", assignee: "bob" } })).isError).toBe(true);
+      expect((await client.callTool({ name: "update", arguments: { ticket: "one", assignee: { worker: "alice" } } })).structuredContent)
+        .toMatchObject({ assignee: { worker: "alice" } });
+      expect((await client.callTool({ name: "update", arguments: { ticket: "one", assignee: { worker: "bob" } } })).isError).toBe(true);
       const linked = await client.callTool({ name: "update", arguments: { ticket: "one", needs: ["[[docs/missing.tt]]"] } });
       expect(linked.isError).toBeFalsy();
       expect(linked.structuredContent).toMatchObject({ needs: [{ key: "docs/missing.tt", status: null }] });

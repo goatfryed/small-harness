@@ -46,10 +46,13 @@
     },
     "assignee": {
       "type": [
-        "string",
+        "object",
         "null"
       ],
-      "description": "Who holds the ticket, or `null`. Any string; tiny-ticket does not validate identities."
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Who fills each ticket role, such as `{ worker: \"session:ses_1\" }`, or `null` when no role is set. Values are opaque strings; tiny-ticket does not validate them. A legacy string `assignee` reads as the worker."
     },
     "needs": {
       "type": ["array", "null"],

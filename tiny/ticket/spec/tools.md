@@ -13,7 +13,7 @@ This document describes the behavior the schemas cannot express.
 | Tool | Purpose |
 | --- | --- |
 | [`query`](schemas/tools/query.json) `({ ticket?, status?, type?, assignee?, needing?, needed?, scope? })` → `{ tickets }` | Tickets matching the filters, optionally with parts of their bodies. |
-| [`update`](schemas/tools/update.json) `({ ticket, status?, assignee?, steal?, needs? })` → TicketSummary | Set a ticket's status, assignee, or needs, with a guard against taking it from someone else. |
+| [`update`](schemas/tools/update.json) `({ ticket, status?, assignee?, steal?, needs? })` → TicketSummary | Set a ticket's status, roles, or needs, with a per-role guard against taking a role from someone else. |
 | [`create`](schemas/tools/create.json) `({ key, type, body, status?, needs? })` → TicketSummary | Create `{key}.tt.md` with a caller-written body. |
 | [`check`](schemas/tools/check.json) `({ ticket? })` → `{ findings }` | Validate tickets against the configuration and ticket rules. |
 
@@ -131,7 +131,8 @@ Tickets are edited by hand, so reading is tolerant; writing is strict and follow
 
 - Every `*.tt.md` file matching `paths` is returned as a ticket, even if its frontmatter is missing or broken.
   One broken ticket never fails a read of the others.
-- `type`, `status`, and `assignee` are `null` when missing or not a string.
+- `type` and `status` are `null` when missing or not a string.
+- `assignee` is read as described under [Assignment](#assignment).
 - `needs` is `[]` when missing, and `null` when present but not a list.
   List entries that are not ticket wikilinks are ignored.
 - A file without frontmatter reads as all fields missing; unparseable YAML reads as all fields present but unreadable.
@@ -154,12 +155,37 @@ tiny-ticket reads the body for this but never writes it.
 
 ## Assignment
 
-- A ticket has at most one assignee, stored as `assignee` in frontmatter.
-  An identity is any string, such as `developer`, a session ID, or an e-mail address; tiny-ticket does not validate it.
-- `update` refuses to change an assignee to a different identity or to `null` unless `steal` is true,
-  and names the current assignee in the error. Assigning the current assignee again changes nothing.
-- `steal` without `assignee` is invalid.
-- The check and the write are not atomic across processes: two callers racing for an unassigned ticket can both succeed,
+A ticket names who fills each of its roles, such as the worker or the acceptor, in `assignee`:
+a map from role to value.
+What roles mean, and what an unset role falls back to, belongs to skills or workflows.
+
+- The allowed roles are listed under `roles` in the configuration, in the order `update` writes them.
+  `update` and `query` refuse roles that are not listed, naming the role; without `roles`, no role is accepted.
+- A value is any string, such as `session:ses_1` or `role:delegator`; tiny-ticket does not validate it.
+- `update` writes `assignee` as a one-line flow map with quoted values, configured roles first:
+
+  ```yaml
+  assignee: { worker: "session:ses_1", acceptor: "role:delegator" }
+  ```
+
+- `update({ assignee })` merges per role: `{ worker: "session:ses_1" }` sets the worker,
+  `{ worker: null }` clears it, and roles not named stay unchanged.
+  When the last role is cleared, `assignee` is written as `null`.
+  A stored map with comments inside it, or with values that are not strings, is refused rather than rewritten,
+  so nothing written by hand is lost.
+- Steal guard per role: to overwrite or clear a role that has a value, pass that role's current value in `steal`,
+  such as `update({ ticket, assignee: { worker: "session:ses_2" }, steal: { worker: "session:ses_1" } })`.
+  A missing or different value is refused, and the error names the role and its current value.
+  Setting an empty role, or a role to its current value, needs no steal; the latter changes nothing.
+  If any role is refused, nothing is written.
+- `steal` without `assignee`, or with a role not named in `assignee`, is invalid.
+- `query({ assignee })` filters by role value, such as `{ worker: ["session:ses_1"] }`; `null` in the list matches an unset role.
+  All roles given must match.
+- Tool outputs return `assignee` as the map, or `null` when no role is set.
+- Reading is tolerant: a plain string `assignee`, the earlier single-assignee form, reads as `{ worker: "{string}" }`,
+  and map entries whose values are not strings are ignored.
+  tiny-ticket does not rewrite such a ticket until an `update` changes one of its roles.
+- The check and the write are not atomic across processes: two callers racing for an unset role can both succeed,
   and the later write wins. Coordinate assignment through one caller, such as a lead, when that matters.
 
 ## Statuses

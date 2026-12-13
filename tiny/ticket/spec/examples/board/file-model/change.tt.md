@@ -1,7 +1,7 @@
 ---
 type: change
 status: running
-assignee: ses_abc123
+assignee: { worker: "session:ses_abc123" }
 needs:
   - "[[api-draft.tt]]"
 ---

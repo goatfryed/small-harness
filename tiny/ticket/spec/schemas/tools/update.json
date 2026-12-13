@@ -1,6 +1,6 @@
 {
   "name": "update",
-  "description": "Update a ticket's status, assignee, or needs. Replacing or clearing another assignee requires steal. Changes only the given fields.",
+  "description": "Update a ticket's status, roles, or needs. Changes only the given fields and roles. Replacing or clearing a role that has a value requires steal with that role's current value.",
   "inputSchema": {
     "type": "object",
     "required": [
@@ -16,12 +16,15 @@
         "description": "New status."
       },
       "assignee": {
-        "type": ["string", "null"],
-        "description": "New assignee, or null to unassign."
+        "type": "object",
+        "minProperties": 1,
+        "additionalProperties": { "type": ["string", "null"] },
+        "description": "Roles to change, such as `{ worker: \"session:ses_1\" }`; `null` clears a role. Roles not named stay unchanged. Only roles from the configuration are accepted; values are opaque strings."
       },
       "steal": {
-        "type": "boolean",
-        "description": "Allow replacing or clearing an existing assignee."
+        "type": "object",
+        "additionalProperties": { "type": "string" },
+        "description": "For each role in `assignee` that holds a different value, its current value, such as `{ worker: \"party:ani:*:*\" }`, to acknowledge replacing or clearing it. A missing or different value is refused. Every role here must be in `assignee`."
       },
       "needs": {
         "type": "array",

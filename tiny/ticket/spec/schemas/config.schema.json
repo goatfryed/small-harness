@@ -19,6 +19,11 @@
       "items": { "type": "string" },
       "description": "Ticket types accepted by check."
     },
+    "roles": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Ticket roles accepted in `assignee` by update and query, in the order update writes them, such as [worker, delegator, approver, acceptor]."
+    },
     "statuses": {
       "type": "object",
       "additionalProperties": {

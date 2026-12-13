@@ -24,9 +24,46 @@ export type Ticket = {
   title: string | null;
   type: string | null;
   status: string | null;
-  assignee: string | null;
+  assignee: Roles | null;
   needs: { key: string; status: string | null }[] | null;
 };
+
+/** Role name to an opaque value, such as `{ worker: "session:ses_1" }`. */
+export type Roles = Record<string, string>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Reads `assignee` tolerantly: a legacy string is the worker; entries that are not strings are ignored. */
+function readRoles(value: unknown): Roles | null {
+  if (typeof value === "string") return { worker: value };
+  if (!isRecord(value)) return null;
+  const entries = Object.entries(value).filter(([, item]) => typeof item === "string");
+  return entries.length ? Object.fromEntries(entries) as Roles : null;
+}
+
+function roleOf(roles: Roles | null, role: string): string | null {
+  return roles && Object.hasOwn(roles, role) ? roles[role]! : null;
+}
+
+function checkRoles(names: string[], config: Config): void {
+  const unknown = names.find((role) => !config.roles.includes(role));
+  if (unknown !== undefined) throw new Error(`Unknown role: ${unknown}`);
+}
+
+/** One-line flow map with quoted values; configured roles first, in configured order. */
+function flowRoles(roles: Roles, config: Config): string {
+  const order = (role: string) => {
+    const index = config.roles.indexOf(role);
+    return index < 0 ? config.roles.length : index;
+  };
+  const names = Object.keys(roles).sort((a, b) => order(a) - order(b));
+  if (!names.length) return "null";
+  const key = (name: string) => /^[A-Za-z_][\w-]*$/.test(name) &&
+    !/^(null|true|false|yes|no|on|off|y|n)$/i.test(name) ? name : JSON.stringify(name);
+  return `{ ${names.map((name) => `${key(name)}: ${JSON.stringify(roles[name])}`).join(", ")} }`;
+}
 
 function title(body: string): string | null {
   let fence: string | undefined;
@@ -74,7 +111,7 @@ function summary(path: string, text: string): Ticket {
     title: title(match ? match[2]! : text),
     type: typeof data?.type === "string" ? data.type : null,
     status: typeof data?.status === "string" ? data.status : null,
-    assignee: typeof data?.assignee === "string" ? data.assignee : null,
+    assignee: readRoles(data?.assignee),
     needs: needs(),
   };
 }
@@ -111,24 +148,32 @@ function inputObject(input: unknown, allowed: string[]): Record<string, unknown>
   return input as Record<string, unknown>;
 }
 
-async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ tickets: Ticket[] }> {
+async function query(input: unknown, cwd: string, config: Config): Promise<{ tickets: Ticket[] }> {
   const params = inputObject(input, ["ticket", "status", "type", "assignee", "needing", "needed"]);
-  for (const field of ["ticket", "status", "type", "assignee"]) {
+  for (const field of ["ticket", "status", "type"]) {
     const value = params[field];
-    if (value !== undefined && (!Array.isArray(value) ||
-      !value.every((item) => typeof item === "string" || (field === "assignee" && item === null)))) {
+    if (value !== undefined && (!Array.isArray(value) || !value.every((item) => typeof item === "string"))) {
       throw new Error(`Invalid ${field}`);
     }
+  }
+  const assignee = params.assignee;
+  if (assignee !== undefined) {
+    if (!isRecord(assignee) || !Object.values(assignee).every((values) =>
+      Array.isArray(values) && values.every((item) => typeof item === "string" || item === null))) {
+      throw new Error("Invalid assignee");
+    }
+    checkRoles(Object.keys(assignee), config);
   }
   for (const field of ["needing", "needed"]) {
     if (params[field] !== undefined && typeof params[field] !== "boolean") throw new Error(`Invalid ${field}`);
   }
-  const all = await tickets(cwd, paths);
+  const all = await tickets(cwd, config.paths);
   return { tickets: all.filter((ticket) =>
     (params.ticket === undefined || (params.ticket as string[]).some((ref) => matchesRef(ticket.key, ref))) &&
     (params.status === undefined || (ticket.status !== null && (params.status as string[]).includes(ticket.status))) &&
     (params.type === undefined || (ticket.type !== null && (params.type as string[]).includes(ticket.type))) &&
-    (params.assignee === undefined || (params.assignee as (string | null)[]).includes(ticket.assignee)) &&
+    (assignee === undefined || Object.entries(assignee as Record<string, (string | null)[]>)
+      .every(([role, values]) => values.includes(roleOf(ticket.assignee, role)))) &&
     (params.needing === undefined || params.needing === ((ticket.needs?.length ?? 0) > 0)) &&
     (params.needed === undefined || params.needed === all.some((other) => other.needs?.some(({ key }) => key === ticket.key)))
   ) };
@@ -190,41 +235,63 @@ async function update(input: unknown, cwd: string, config: Config): Promise<Tick
   const hasStatus = Object.hasOwn(params, "status");
   const hasAssignee = Object.hasOwn(params, "assignee");
   const hasNeeds = Object.hasOwn(params, "needs");
+  const hasSteal = Object.hasOwn(params, "steal");
+  const assignee = params.assignee as Record<string, string | null>;
+  const steal = params.steal as Record<string, string> | undefined;
   if (typeof params.ticket !== "string" || (!hasStatus && !hasAssignee && !hasNeeds) ||
       (hasStatus && typeof params.status !== "string") ||
       (hasNeeds && !validLinks(params.needs)) ||
-      (hasAssignee && params.assignee !== null && typeof params.assignee !== "string") ||
-      (Object.hasOwn(params, "steal") && (!hasAssignee || typeof params.steal !== "boolean"))) {
+      (hasAssignee && (!isRecord(assignee) || !Object.keys(assignee).length ||
+        !Object.values(assignee).every((value) => value === null || typeof value === "string"))) ||
+      (hasSteal && (!hasAssignee || !isRecord(steal) ||
+        !Object.entries(steal).every(([role, value]) => typeof value === "string" && Object.hasOwn(assignee, role))))) {
     throw new Error("Invalid update input");
   }
   const ref = params.ticket.startsWith("[[") && params.ticket.endsWith("]]")
     ? params.ticket.slice(2, -2) : params.ticket;
   if (/[*?[]/.test(ref)) throw new Error("Invalid update input");
   if (hasStatus && !Object.hasOwn(config.statuses, params.status as string)) throw new Error(`Unknown status: ${params.status}`);
+  if (hasAssignee) checkRoles(Object.keys(assignee), config);
 
   const ticket = resolveTicket(await tickets(cwd, config.paths), params.ticket, "Ticket");
-  if (hasAssignee && ticket.assignee !== null && ticket.assignee !== params.assignee && params.steal !== true) {
-    throw new Error(`Ticket is assigned to ${ticket.assignee}`);
+  const roles: Roles = { ...ticket.assignee };
+  let rolesChanged = false;
+  for (const [role, value] of hasAssignee ? Object.entries(assignee) : []) {
+    const held = roleOf(ticket.assignee, role);
+    if (value === held) continue;
+    if (held !== null && roleOf(steal ?? null, role) !== held) {
+      const current = JSON.stringify(held);
+      throw new Error(`Role ${role} is held by ${current}; pass steal: { ${role}: ${current} } to replace it`);
+    }
+    if (value === null) delete roles[role];
+    else roles[role] = value;
+    rolesChanged = true;
   }
-  const fields: [string, string | null | string[]][] = [];
-  if (hasStatus) fields.push(["status", params.status as string]);
-  if (hasAssignee && ticket.assignee !== params.assignee) fields.push(["assignee", params.assignee as string | null]);
-  if (hasNeeds) fields.push(["needs", params.needs as string[]]);
+  const fields: [string, string][] = [];
+  if (hasStatus) fields.push(["status", JSON.stringify(params.status)]);
+  if (rolesChanged) fields.push(["assignee", flowRoles(roles, config)]);
+  if (hasNeeds) fields.push(["needs", JSON.stringify(params.needs)]);
   if (!fields.length) return ticket;
   const path = join(cwd, ticket.path);
   const text = await Bun.file(path).text();
   const frontmatter = /^---\r?\n([\s\S]*?)^---(?:\r?\n|$)/m.exec(text);
   if (!frontmatter || frontmatter.index !== 0) throw new Error("Ticket has no valid frontmatter");
   let source = frontmatter[1]!;
-  for (const [field, newValue] of fields) {
+  for (const [field, value] of fields) {
     const doc = parseDocument(source);
     if (doc.errors.length || (doc.contents && !isMap(doc.contents))) throw new Error("Invalid ticket frontmatter");
     const map = isMap(doc.contents) ? doc.contents : null;
     const pair = map?.items.find((item) => item.key && "value" in item.key && item.key.value === field);
-    if (pair?.value && !isScalar(pair.value) && !isAlias(pair.value) && !(field === "needs" && isSeq(pair.value))) {
+    if (pair?.value && !isScalar(pair.value) && !isAlias(pair.value) &&
+        !(field === "needs" && isSeq(pair.value)) && !(field === "assignee" && isMap(pair.value))) {
       throw new Error(`Cannot safely update non-scalar ${field}`);
     }
-    if (pair?.value && (isScalar(pair.value) || isSeq(pair.value)) && pair.value.anchor) {
+    // Entries tolerant reading ignores would be lost on rewrite.
+    if (isMap(pair?.value) && !pair.value.items.every((item) =>
+      isScalar(item.value) && (item.value.value === null || typeof item.value.value === "string"))) {
+      throw new Error(`Cannot safely update ${field} with entries that are not strings`);
+    }
+    if (pair?.value && (isScalar(pair.value) || isSeq(pair.value) || isMap(pair.value)) && pair.value.anchor) {
       const anchor = pair.value.anchor;
       let referenced = false;
       visit(doc, (_key, node) => {
@@ -232,12 +299,19 @@ async function update(input: unknown, cwd: string, config: Config): Promise<Tick
       });
       if (referenced) throw new Error(`Cannot safely update referenced ${field} anchor`);
     }
-    const value = JSON.stringify(newValue);
-    if (pair?.value && "range" in pair.value && pair.value.range) {
+    if (isMap(pair?.value) && !pair.value.flow && pair.value.range && pair.key && "range" in pair.key && pair.key.range) {
+      // A block map becomes one line: replace from the end of the key through the end of the map.
+      const start = pair.key.range[1];
+      const end = pair.value.range[1];
+      const original = source.slice(start, end);
+      if (/(^|\s)#/.test(original)) throw new Error(`Cannot safely update commented ${field} map`);
+      source = source.slice(0, start) + `: ${value}` +
+        (original.endsWith("\n") ? (original.endsWith("\r\n") ? "\r\n" : "\n") : "") + source.slice(end);
+    } else if (pair?.value && "range" in pair.value && pair.value.range) {
       const [start, end] = pair.value.range;
       const original = source.slice(start, end);
-      if (field === "needs" && isSeq(pair.value) && /(^|\s)#/.test(original)) {
-        throw new Error("Cannot safely update commented needs list");
+      if ((isSeq(pair.value) || isMap(pair.value)) && /(^|\s)#/.test(original)) {
+        throw new Error(`Cannot safely update commented ${field}`);
       }
       const blockComment = /^[|>][^\r\n]*?(\s+#[^\r\n]*)/.exec(original)?.[1] ?? "";
       source = source.slice(0, start) + (start === end ? " " : "") + value +
@@ -289,5 +363,5 @@ export async function runTool(name: ToolName, input: unknown, options: ToolOptio
   const config = await configuration(options.cwd);
   if (name === "check") return check(input, options.cwd, config);
   if (name === "update") return update(input, options.cwd, config);
-  return name === "create" ? create(input, options.cwd, config.paths) : query(input, options.cwd, config.paths);
+  return name === "create" ? create(input, options.cwd, config.paths) : query(input, options.cwd, config);
 }

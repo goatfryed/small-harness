@@ -12,7 +12,7 @@ let cwd: string;
 
 beforeAll(async () => {
   cwd = await workspace({
-    ".tiny-ticket.yaml": config(["docs/work/**"]),
+    ".tiny-ticket.yaml": `${config(["docs/work/**"])}roles: [worker, acceptor]\n`,
     [`${API_DRAFT}.md`]: ticket(
       "type: spike\nstatus: review",
       "# Draft the tool API\n\n## Abstract\n\nDraft it.\n",
@@ -61,7 +61,7 @@ describe("query", () => {
       path: `${FILE_MODEL}.md`,
       type: "change",
       status: "running",
-      assignee: "ses_abc123",
+      assignee: { worker: "ses_abc123" },
     });
     expect((await one(API_DRAFT)).assignee).toBeNull();
   });
@@ -132,9 +132,9 @@ describe("query", () => {
     expect(keys(await query({ type: ["change"] }))).toEqual([OTHER_CHANGE, FILE_MODEL].sort());
   });
 
-  test("assignee matches identities, and null matches unassigned tickets", async () => {
-    expect(keys(await query({ assignee: ["ses_abc123"] }))).toEqual([FILE_MODEL]);
-    expect(keys(await query({ assignee: [null] }))).toEqual(ALL.filter((k) => k !== FILE_MODEL));
+  test("assignee matches role values, and null matches an unset role", async () => {
+    expect(keys(await query({ assignee: { worker: ["ses_abc123"] } }))).toEqual([FILE_MODEL]);
+    expect(keys(await query({ assignee: { worker: [null] } }))).toEqual(ALL.filter((k) => k !== FILE_MODEL));
   });
 
   test("needing and needed select by links regardless of status", async () => {
@@ -172,7 +172,7 @@ describe("query reading", () => {
       [`${ok}.md`]: ticket("type: change\nstatus: open", "# Fine\n"),
       "docs/missing-fields.tt.md": ticket("assignee: ses_x", "# Missing fields\n"),
       "docs/wrong-types.tt.md": ticket(
-        "type: [a, b]\nstatus: 3\nassignee: { who: x }\nneeds: not-a-list",
+        "type: [a, b]\nstatus: 3\nassignee: [x]\nneeds: not-a-list",
         "# Wrong types\n",
       ),
       "docs/mixed-links.tt.md": ticket(
@@ -197,7 +197,7 @@ describe("query reading", () => {
 
   test("missing fields are null, and missing relation lists are empty", async () => {
     expect(await get("docs/missing-fields.tt")).toMatchObject({
-      type: null, status: null, assignee: "ses_x", needs: [], title: "Missing fields",
+      type: null, status: null, assignee: { worker: "ses_x" }, needs: [], title: "Missing fields",
     });
   });
 
