@@ -4,13 +4,13 @@ Run `smh tickets graph <root>` in a tiny-ticket workspace to print the root's ti
 Each line shows a ticket's name, type, and status.
 The tree follows tiny-ticket's folder hierarchy and includes needed tickets outside it as leaves under the first ticket that needs them.
 
-Use `--fold=<type>` to select ticket types whose levels the peek depth counts.
+`--depth=<n>` shows descendants at most `n` levels below the root, independent of `--fold`.
+It defaults to 2, which shows the research of a task; `-1` is unlimited.
+
+Use `--fold=<type>` to hide other types behind tickets of that type, at any depth.
+Fold-type tickets stay visible within the depth, and the root is never folded.
 Repeat the option or supply a comma-separated list to select multiple types.
-`--peek-depth=<n>` defaults to 2 and counts fold-type tickets from the root.
-Within that depth every ticket is shown.
-A fold-type ticket beyond the depth shows only its fold-type descendants, hiding other types behind it.
-Use `--peek-depth=0` to fold even the root or `--peek-depth=-1` for unlimited depth.
 
 ```sh
-smh tickets graph graph --fold=objective --peek-depth=1
+smh tickets graph graph --fold=objective --depth=2
 ```
