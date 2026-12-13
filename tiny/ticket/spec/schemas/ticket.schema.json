@@ -18,10 +18,13 @@
     },
     "assignee": {
       "type": [
-        "string",
+        "object",
         "null"
       ],
-      "description": "Who holds the ticket: any string, not validated. Missing or `null` means unassigned."
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Who fills each ticket role: a one-line flow map from a configured role to a quoted, opaque string, such as `{ worker: \"session:ses_1\", acceptor: \"role:delegator\" }`. Missing or `null` means no role is set. A legacy string is read as the worker."
     },
     "needs": {
       "type": "array",

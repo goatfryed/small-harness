@@ -1,6 +1,6 @@
 {
   "name": "query",
-  "description": "Find tickets by key, status, type, assignee, and existence of `needs` links. All filters combine. Use `scope` to include parts of their bodies. Filter the statuses of needed tickets from the results in Code Mode.",
+  "description": "Find tickets by key, status, type, role values, and existence of `needs` links. All filters combine. Use `scope` to include parts of their bodies. Filter the statuses of needed tickets from the results in Code Mode.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -26,14 +26,17 @@
         "description": "Only tickets of these types."
       },
       "assignee": {
-        "type": "array",
-        "items": {
-          "type": [
-            "string",
-            "null"
-          ]
+        "type": "object",
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
         },
-        "description": "Only tickets held by these identities; `null` for unassigned tickets."
+        "description": "Only tickets whose roles hold one of the listed values, such as `{ worker: [\"session:ses_1\"] }`; `null` matches an unset role. All roles given must match. Only roles from the configuration are accepted."
       },
       "needing": {
         "type": "boolean",

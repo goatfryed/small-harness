@@ -2,3 +2,4 @@
 paths:
   - "**"
 index: [objective, change]
+roles: [worker, delegator, approver, acceptor]
