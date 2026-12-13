@@ -16,6 +16,13 @@ It defaults to 0; `-1` shows them without limit.
 Levels count below the nearest fold-type ticket; a nested fold-type ticket restarts the count.
 `--depth` still caps the whole tree, so peek never shows more than the depth allows.
 
+Use `--recurse-depth=<n>` to print more trees after the root tree when `--fold` is set.
+Each fold-type ticket under the root gets its own tree, printed as if it were the root, with the same `--depth`, `--fold`, and `--peek-depth`.
+`n` counts levels of fold-type tickets from the root: `0` prints only the root tree, `-1` (the default) is unlimited.
+A ticket reached more than once prints once, at its shallowest level.
+Without `--fold` only the root tree prints.
+
 ```sh
 smh tickets graph graph --fold=objective --depth=2
+smh tickets graph graph --fold=objective --recurse-depth=1
 ```
