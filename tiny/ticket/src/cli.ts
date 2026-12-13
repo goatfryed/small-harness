@@ -2,7 +2,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, ToolSchema } from "@modelcontextprotocol/sdk/types.js";
-import { exportTree, runTool } from "./core/index.ts";
+import { runTool } from "./core/index.ts";
 
 const [command, ...args] = process.argv.slice(2);
 if (command !== "mcp") {
@@ -14,14 +14,7 @@ if (command !== "mcp") {
       for (const finding of findings) console.log(`${finding.path}: ${finding.severity} ${finding.rule}: ${finding.message}`);
       process.exit(findings.some((finding) => finding.severity === "error") ? 1 : 0);
     }
-    if (command === "export") {
-      const root = args.find((arg) => arg.startsWith("--root="))?.slice(7);
-      const format = args.find((arg) => arg.startsWith("--format="))?.slice(9) ?? "md";
-      if (!root || format !== "md" || args.some((arg) => !arg.startsWith("--root=") && !arg.startsWith("--format="))) throw new Error("Usage: tt export --root=<ref> [--format=md]");
-      console.log(await exportTree(root, { cwd: process.cwd() }));
-      process.exit(0);
-    }
-    throw new Error("Usage: tt mcp | check [ref...] | export --root=<ref> [--format=md]");
+    throw new Error("Usage: tt mcp | check [ref...]");
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
   }
