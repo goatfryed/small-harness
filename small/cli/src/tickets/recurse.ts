@@ -9,7 +9,7 @@ export type RecurseOptions = TreeOptions & {
 };
 
 /** The file holding a ticket's tree, next to the ticket: `objective.tt.md` → `objective.tree.md`. */
-export const treePath = (ticket: Ticket) => ticket.path.replace(/\.tt\.md$/, ".tree.md");
+const treePath = (ticket: Ticket) => ticket.path.replace(/\.tt\.md$/, ".tree.md");
 
 /**
  * Renders the root's markdown tree and, for each fold-type ticket within the recurse depth, its own tree file.
