@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import type { Ticket } from "@small-harness/tiny-ticket/core";
 import { renderMermaid, type Statuses } from "./mermaid.ts";
-import { selectTree, type TreeNode, type TreeOptions } from "./tree.ts";
+import { selectTree, type TreeOptions } from "./tree.ts";
 
 /** The file holding a ticket's tree, next to the ticket: `objective.tt.md` → `objective.tree.md`. */
 const treePath = (ticket: Ticket) => ticket.path.replace(/\.tt\.md$/, ".tree.md");
@@ -19,11 +19,7 @@ export function renderTreeFiles(
   return new Map(roots.map((owner) => {
     const tree = selectTree(owner, tickets, index, options);
     const from = posix.dirname(treePath(owner));
-    const folded = new Set<string>();
-    (function visit({ ticket, children }: TreeNode, level: number) {
-      if (level > 0 && isFold(ticket)) folded.add(ticket.key);
-      for (const child of children) visit(child, level + 1);
-    })(tree, 0);
+    const folded = (ticket: Ticket) => ticket.key !== owner.key && isFold(ticket);
     const link = (ticket: Ticket) => {
       if (ticket.key === owner.key || !own.has(ticket.key)) return undefined;
       const href = posix.relative(from, treePath(ticket));

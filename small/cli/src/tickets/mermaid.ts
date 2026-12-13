@@ -7,7 +7,7 @@ export type Statuses = Record<string, { "mmd-class": string[]; icon: string }>;
 type IdEntry = { key: string; parts: string[]; length: number };
 type Edge = { needed: Ticket; needing: Ticket };
 /** What the markdown adds to the tree: which tickets show as folded, and the link to a ticket's own tree file. */
-export type Marks = { folded: Set<string>; link: (ticket: Ticket) => string | undefined };
+export type Marks = { folded: (ticket: Ticket) => boolean; link: (ticket: Ticket) => string | undefined };
 type Item = { ticket: Ticket; depth: number };
 
 const classDefs = [
@@ -128,9 +128,9 @@ function relativeLink(ticket: Ticket, root: Ticket): string {
   return posix.relative(posix.dirname(root.path), ticket.path);
 }
 
-const folder = (ticket: Ticket, folded: Set<string>) => folded.has(ticket.key) ? "📁 " : "";
+const folder = (ticket: Ticket, folded: Marks["folded"]) => folded(ticket) ? "📁 " : "";
 
-function renderNodes(nodes: Ticket[], ids: Map<string, string>, root: Ticket, statuses: Statuses, folded: Set<string>): string[] {
+function renderNodes(nodes: Ticket[], ids: Map<string, string>, root: Ticket, statuses: Statuses, folded: Marks["folded"]): string[] {
   return nodes.flatMap((ticket) => {
     const id = ids.get(ticket.key)!;
     const label = folder(ticket, folded) + (ticket.title ?? ticket.key).replaceAll('"', "&quot;");
@@ -177,7 +177,7 @@ function renderList(items: Item[], root: Ticket, statuses: Statuses, { folded, l
  * when both are in the tree. Links are relative to the root ticket's folder.
  * `marks` add a folder icon to folded tickets and a `[tree](...)` link to list entries that have their own tree file.
  */
-export function renderMermaid(tree: TreeNode, statuses: Statuses, marks: Marks = { folded: new Set(), link: () => undefined }): string {
+export function renderMermaid(tree: TreeNode, statuses: Statuses, marks: Marks = { folded: () => false, link: () => undefined }): string {
   const root = tree.ticket;
   const { nodes, items, lines, edges } = flatten(tree);
   const ids = nodeIds(nodes);
