@@ -171,6 +171,8 @@ What roles mean, and what an unset role falls back to, belongs to skills or work
 - `update({ assignee })` merges per role: `{ worker: "session:ses_1" }` sets the worker,
   `{ worker: null }` clears it, and roles not named stay unchanged.
   When the last role is cleared, `assignee` is written as `null`.
+  A stored map with comments inside it, or with values that are not strings, is refused rather than rewritten,
+  so nothing written by hand is lost.
 - Steal guard per role: to overwrite or clear a role that has a value, pass that role's current value in `steal`,
   such as `update({ ticket, assignee: { worker: "session:ses_2" }, steal: { worker: "session:ses_1" } })`.
   A missing or different value is refused, and the error names the role and its current value.

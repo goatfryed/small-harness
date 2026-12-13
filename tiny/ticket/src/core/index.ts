@@ -60,7 +60,8 @@ function flowRoles(roles: Roles, config: Config): string {
   };
   const names = Object.keys(roles).sort((a, b) => order(a) - order(b));
   if (!names.length) return "null";
-  const key = (name: string) => /^[A-Za-z_][\w-]*$/.test(name) ? name : JSON.stringify(name);
+  const key = (name: string) => /^[A-Za-z_][\w-]*$/.test(name) &&
+    !/^(null|true|false|yes|no|on|off|y|n)$/i.test(name) ? name : JSON.stringify(name);
   return `{ ${names.map((name) => `${key(name)}: ${JSON.stringify(roles[name])}`).join(", ")} }`;
 }
 
@@ -285,6 +286,11 @@ async function update(input: unknown, cwd: string, config: Config): Promise<Tick
         !(field === "needs" && isSeq(pair.value)) && !(field === "assignee" && isMap(pair.value))) {
       throw new Error(`Cannot safely update non-scalar ${field}`);
     }
+    // Entries tolerant reading ignores would be lost on rewrite.
+    if (isMap(pair?.value) && !pair.value.items.every((item) =>
+      isScalar(item.value) && (item.value.value === null || typeof item.value.value === "string"))) {
+      throw new Error(`Cannot safely update ${field} with entries that are not strings`);
+    }
     if (pair?.value && (isScalar(pair.value) || isSeq(pair.value) || isMap(pair.value)) && pair.value.anchor) {
       const anchor = pair.value.anchor;
       let referenced = false;
@@ -304,8 +310,8 @@ async function update(input: unknown, cwd: string, config: Config): Promise<Tick
     } else if (pair?.value && "range" in pair.value && pair.value.range) {
       const [start, end] = pair.value.range;
       const original = source.slice(start, end);
-      if (field === "needs" && isSeq(pair.value) && /(^|\s)#/.test(original)) {
-        throw new Error("Cannot safely update commented needs list");
+      if ((isSeq(pair.value) || isMap(pair.value)) && /(^|\s)#/.test(original)) {
+        throw new Error(`Cannot safely update commented ${field}`);
       }
       const blockComment = /^[|>][^\r\n]*?(\s+#[^\r\n]*)/.exec(original)?.[1] ?? "";
       source = source.slice(0, start) + (start === end ? " " : "") + value +

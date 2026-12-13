@@ -87,10 +87,21 @@ test("a block map assignee is rewritten as one line", async () => {
   expect(result.assignee).toEqual({ delegator: "lead", custom: "kept", worker: "session:ses_1" });
   expect(await file()).toBe(frontmatter('assignee: { worker: "session:ses_1", delegator: "lead", custom: "kept" }\n'));
 
-  const commented = frontmatter("assignee:\n  worker: a # keep\n");
-  const other = await setup(commented);
-  await toolError(other.update({ assignee: { delegator: "b" } }));
-  expect(await other.file()).toBe(commented);
+  for (const unsafe of [
+    "assignee:\n  worker: a # keep\n",
+    'assignee: { worker: "a", # keep\n  acceptor: "b" }\n',
+    "assignee:\n  worker: a\n  reviewer: 42\n",
+    "assignee: { worker: 123 }\n",
+  ]) {
+    const other = await setup(frontmatter(unsafe));
+    await toolError(other.update({ assignee: { delegator: "b" } }));
+    await toolError(other.update({ assignee: { worker: "x" } }));
+    expect(await other.file()).toBe(frontmatter(unsafe));
+  }
+
+  const reserved = await setup(frontmatter("assignee:\n  \"null\": a\n"));
+  await reserved.update({ assignee: { worker: "b" } });
+  expect(await reserved.file()).toBe(frontmatter('assignee: { worker: "b", "null": "a" }\n'));
 });
 
 test("query filters by role value, null matching an unset role", async () => {
