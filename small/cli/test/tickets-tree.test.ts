@@ -163,8 +163,44 @@ test("help describes depth", async () => {
   expect(stdout).toContain("--depth");
 });
 
-test("peek-depth is not an option", async () => {
-  const { stdout, code } = await g("--peek-depth=1");
+test("peek 0 hides other types behind folds", async () => {
+  const { stdout } = await g("--depth=-1", "--fold=objective", "--peek-depth=0");
+  expect(stdout).not.toContain("research-a");
+  expect(stdout).toBe((await g("--depth=-1", "--fold=objective")).stdout);
+});
+
+test("peek 1 shows one level behind folds", async () => {
+  const cwd = await workspace({
+    ".tiny-ticket.yaml": 'paths:\n  - "**"\nindex: [objective]\n',
+    "root.tt.md": ticket("objective", "running"),
+    "root/sub/objective.tt.md": ticket("objective", "ready"),
+    "root/sub/change.tt.md": ticket("change", "ready"),
+    "root/sub/change/spike.tt.md": ticket("spike", "ready"),
+  });
+  const { stdout } = await run(cwd, "tickets", "graph", "root", "--fold=objective", "--depth=-1", "--peek-depth=1");
+  expect(stdout).toBe(lines(
+    "root [objective, running]",
+    "  sub [objective, ready]",
+    "    change [change, ready]",
+  ));
+});
+
+test("peek -1 shows all behind folds", async () => {
+  expect((await g("--depth=-1", "--fold=objective", "--peek-depth=-1")).stdout).toBe(everything);
+});
+
+test("peek still obeys depth", async () => {
+  const { stdout } = await g("--depth=2", "--fold=objective", "--peek-depth=-1");
+  expect(stdout).toContain("research-a");
+  expect(stdout).not.toContain("change-b");
+});
+
+test("help describes peek depth", async () => {
+  expect((await smh("tickets", "graph", "--help")).stdout).toContain("--peek-depth");
+});
+
+test("rejects invalid peek depth", async () => {
+  const { stdout, code } = await g("--peek-depth=-2");
   expect(code).toBe(1);
   expect(stdout).toBe("");
 });

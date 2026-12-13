@@ -11,6 +11,10 @@ Use `--fold=<type>` to hide other types behind tickets of that type, at any dept
 Fold-type tickets stay visible within the depth, and the root is never folded.
 Repeat the option or supply a comma-separated list to select multiple types.
 
+Use `--peek-depth=<n>` to show `n` levels of other types behind a fold-type ticket instead of none.
+It defaults to 0; `-1` shows them without limit.
+`--depth` still caps the whole tree, so peek never shows more than the depth allows.
+
 ```sh
 smh tickets graph graph --fold=objective --depth=2
 ```
