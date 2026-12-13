@@ -44,66 +44,34 @@ const smh = (...args: string[]) => run(graph, ...args);
 
 const lines = (...rows: string[]) => rows.join("\n") + "\n";
 
-test("peeks with limited depth", async () => {
-  const { stdout, code } = await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=1");
+const g = (...args: string[]) => smh("tickets", "graph", "graph", ...args);
+
+const everything = lines(
+  "graph [objective, running]",
+  "  change-a [change, ready]",
+  "    spike-a [spike, done]",
+  "    outside/lib [change, done]",
+  "  sub [objective, ready]",
+  "    deep [objective, backlog]",
+  "      change-b [change, backlog]",
+  "    research-a [research, ready]",
+);
+
+test("depth cuts off descendants below it", async () => {
+  const { stdout, code } = await g("--depth=1");
   expect(code).toBe(0);
   expect(stdout).toBe(lines(
     "graph [objective, running]",
     "  change-a [change, ready]",
-    "    spike-a [spike, done]",
-    "    outside/lib [change, done]",
     "  sub [objective, ready]",
-    "    deep [objective, backlog]",
   ));
 });
 
-test("peek depth defaults to 2", async () => {
-  const explicit = await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=2");
-  expect((await smh("tickets", "graph", "graph", "--fold=objective")).stdout).toBe(explicit.stdout);
+test("depth defaults to 2", async () => {
+  expect((await g()).stdout).toBe((await g("--depth=2")).stdout);
 });
 
-test("peeks into sub-objectives", async () => {
-  const { stdout } = await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=2");
-  expect(stdout).toBe(lines(
-    "graph [objective, running]",
-    "  change-a [change, ready]",
-    "    spike-a [spike, done]",
-    "    outside/lib [change, done]",
-    "  sub [objective, ready]",
-    "    deep [objective, backlog]",
-    "    research-a [research, ready]",
-  ));
-});
-
-test("peek depth 0 folds the root", async () => {
-  const { stdout } = await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=0");
-  expect(stdout).toBe(lines(
-    "graph [objective, running]",
-    "  sub [objective, ready]",
-    "    deep [objective, backlog]",
-  ));
-});
-
-test("peek depth -1 treats descendant depth unlimited", async () => {
-  const all = lines(
-    "graph [objective, running]",
-    "  change-a [change, ready]",
-    "    spike-a [spike, done]",
-    "    outside/lib [change, done]",
-    "  sub [objective, ready]",
-    "    deep [objective, backlog]",
-    "      change-b [change, backlog]",
-    "    research-a [research, ready]",
-  );
-  expect((await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=-1")).stdout).toBe(all);
-});
-
-test("no fold types show all tickets", async () => {
-  const unlimited = await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=-1");
-  expect((await smh("tickets", "graph", "graph", "--peek-depth=0")).stdout).toBe(unlimited.stdout);
-});
-
-test("fold accepts comma lists", async () => {
+test("depth 2 shows a task's research independent of fold", async () => {
   const expected = lines(
     "graph [objective, running]",
     "  change-a [change, ready]",
@@ -111,24 +79,51 @@ test("fold accepts comma lists", async () => {
     "    outside/lib [change, done]",
     "  sub [objective, ready]",
     "    deep [objective, backlog]",
-    "      change-b [change, backlog]",
     "    research-a [research, ready]",
   );
-  expect((await smh("tickets", "graph", "graph", "--fold=objective,change")).stdout).toBe(expected);
+  expect((await g("--depth=2")).stdout).toBe(expected);
+  expect((await g("--depth=2", "--fold=research")).stdout).toBe(expected);
 });
 
-test("fold accepts repeated options", async () => {
-  const comma = await smh("tickets", "graph", "graph", "--fold=objective,change");
-  expect((await smh("tickets", "graph", "graph", "--fold=objective", "--fold=change")).stdout).toBe(comma.stdout);
+test("depth 0 shows only the root", async () => {
+  expect((await g("--depth=0")).stdout).toBe(lines("graph [objective, running]"));
 });
 
-test("hides other task types behind folded types", async () => {
-  const { stdout } = await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=1");
+test("depth -1 shows descendants unlimited", async () => {
+  expect((await g("--depth=-1")).stdout).toBe(everything);
+});
+
+test("fold hides other types behind fold types", async () => {
+  const { stdout } = await g("--depth=2", "--fold=objective");
+  expect(stdout).toBe(lines(
+    "graph [objective, running]",
+    "  change-a [change, ready]",
+    "    spike-a [spike, done]",
+    "    outside/lib [change, done]",
+    "  sub [objective, ready]",
+    "    deep [objective, backlog]",
+  ));
+});
+
+test("fold hides other types at any depth", async () => {
+  const { stdout } = await g("--depth=-1", "--fold=objective");
   expect(stdout).not.toContain("research-a");
+  expect(stdout).not.toContain("change-b");
   expect(stdout).toContain("deep [objective, backlog]");
 });
 
-test("shows fold-type descendants through hidden tickets", async () => {
+test("fold keeps fold types visible within depth", async () => {
+  const { stdout } = await g("--depth=1", "--fold=objective");
+  expect(stdout).toContain("sub [objective, ready]");
+  expect(stdout).not.toContain("deep");
+});
+
+test("fold never folds the root", async () => {
+  const { stdout } = await g("--depth=1", "--fold=objective");
+  expect(stdout).toContain("change-a [change, ready]");
+});
+
+test("fold keeps fold-type descendants behind hidden tickets", async () => {
   const cwd = await workspace({
     ".tiny-ticket.yaml": 'paths:\n  - "**"\nindex: [objective]\n',
     "root.tt.md": ticket("objective", "running"),
@@ -136,7 +131,7 @@ test("shows fold-type descendants through hidden tickets", async () => {
     "root/sub/research.tt.md": ticket("research", "ready"),
     "root/sub/research/deep/objective.tt.md": ticket("objective", "backlog"),
   });
-  const { stdout, code } = await run(cwd, "tickets", "graph", "root", "--fold=objective", "--peek-depth=1");
+  const { stdout, code } = await run(cwd, "tickets", "graph", "root", "--fold=objective", "--depth=3");
   expect(code).toBe(0);
   expect(stdout).toBe(lines(
     "root [objective, running]",
@@ -145,14 +140,37 @@ test("shows fold-type descendants through hidden tickets", async () => {
   ));
 });
 
-test("help describes graph options", async () => {
+test("fold accepts comma lists", async () => {
+  const { stdout } = await g("--depth=-1", "--fold=objective,change");
+  expect(stdout).toBe(lines(
+    "graph [objective, running]",
+    "  change-a [change, ready]",
+    "    outside/lib [change, done]",
+    "  sub [objective, ready]",
+    "    deep [objective, backlog]",
+    "      change-b [change, backlog]",
+  ));
+});
+
+test("fold accepts repeated options", async () => {
+  const comma = await g("--depth=-1", "--fold=objective,change");
+  expect((await g("--depth=-1", "--fold=objective", "--fold=change")).stdout).toBe(comma.stdout);
+});
+
+test("help describes depth", async () => {
   const { stdout, code } = await smh("tickets", "graph", "--help");
   expect(code).toBe(0);
-  expect(stdout).toContain("--peek-depth");
+  expect(stdout).toContain("--depth");
+});
+
+test("peek-depth is not an option", async () => {
+  const { stdout, code } = await g("--peek-depth=1");
+  expect(code).toBe(1);
+  expect(stdout).toBe("");
 });
 
 test("rejects invalid usage", async () => {
-  for (const args of [["tickets", "graph"], ["tickets", "graph", "graph", "--peek-depth=-2"], ["tickets", "graph", "graph", "--depth=1"], ["tickets", "graph", "graph", "--peek-depth="], ["tickets", "graph", "missing"]]) {
+  for (const args of [["tickets", "graph"], ["tickets", "graph", "graph", "--depth=-2"], ["tickets", "graph", "graph", "--depth="], ["tickets", "graph", "missing"]]) {
     const { stdout, stderr, code } = await smh(...args);
     expect(code).toBe(1);
     expect(stdout).toBe("");

@@ -4,10 +4,10 @@ import { hierarchy, type Ticket } from "@small-harness/tiny-ticket/core";
 export type TreeNode = { ticket: Ticket; via: "root" | "hierarchy" | "needs"; children: TreeNode[] };
 
 export type TreeOptions = {
-  /** Ticket types whose levels `peekDepth` counts. */
+  /** Ticket types that hide other types behind them; never applied to the root. */
   fold: string[];
-  /** Fold-type levels, starting at the root, that show all tickets; `-1` is unlimited. */
-  peekDepth: number;
+  /** Deepest descendant level shown, counted from the root; `-1` is unlimited. */
+  depth: number;
 };
 
 /**
@@ -46,15 +46,16 @@ function walk(root: Ticket, tickets: Ticket[], index: string[]): TreeNode {
   return visit(root, "root");
 }
 
-function fold(root: TreeNode, { fold, peekDepth }: TreeOptions): TreeNode {
+function fold(root: TreeNode, { fold, depth }: TreeOptions): TreeNode {
   const isFold = (node: TreeNode) => node.ticket.type !== null && fold.includes(node.ticket.type);
-  // `level` counts fold-type tickets from the root down to the node's parent.
-  // Below a fold-type ticket beyond the peek depth (`closed`), only fold-type tickets are kept.
+  // `level` is the node's distance from the root.
+  // `closed` means a non-root fold-type ticket is above: only fold-type tickets stay, lifted past hidden ones.
   function select(node: TreeNode, level: number, closed: boolean): TreeNode[] {
-    const own = level + (isFold(node) ? 1 : 0);
-    if (closed && !isFold(node)) return node.children.flatMap((child) => select(child, own, true));
-    const beyond = isFold(node) && peekDepth !== -1 && own > peekDepth;
-    return [{ ...node, children: node.children.flatMap((child) => select(child, own, closed || beyond)) }];
+    if (depth !== -1 && level > depth) return [];
+    const nextClosed = closed || (level > 0 && isFold(node));
+    const children = node.children.flatMap((child) => select(child, level + 1, nextClosed));
+    if (closed && !isFold(node)) return children;
+    return [{ ...node, children }];
   }
   return select(root, 0, false)[0]!;
 }
