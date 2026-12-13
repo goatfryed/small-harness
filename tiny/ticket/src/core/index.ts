@@ -258,13 +258,9 @@ async function update(input: unknown, cwd: string, config: Config): Promise<Tick
   for (const [role, value] of hasAssignee ? Object.entries(assignee) : []) {
     const held = roleOf(ticket.assignee, role);
     if (value === held) continue;
-    if (held !== null) {
-      const given = steal && Object.hasOwn(steal, role) ? steal[role] : undefined;
-      const hint = `pass steal: { ${role}: ${JSON.stringify(held)} } to replace it`;
-      if (given === undefined) throw new Error(`Role ${role} is held by ${JSON.stringify(held)}; ${hint}`);
-      if (given !== held) {
-        throw new Error(`Role ${role} is held by ${JSON.stringify(held)}, not ${JSON.stringify(given)}; ${hint}`);
-      }
+    if (held !== null && roleOf(steal ?? null, role) !== held) {
+      const current = JSON.stringify(held);
+      throw new Error(`Role ${role} is held by ${current}; pass steal: { ${role}: ${current} } to replace it`);
     }
     if (value === null) delete roles[role];
     else roles[role] = value;
