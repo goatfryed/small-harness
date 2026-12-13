@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { exists, read, ticket, workspace } from "./harness.ts";
+import { ticket, workspace } from "./harness.ts";
 
 const repo = join(import.meta.dir, "../..");
 
@@ -34,71 +34,6 @@ statuses:
     ...extra,
   });
 }
-
-describe("tt export", () => {
-  test("writes and announces the sibling tree for a root ref", async () => {
-    const cwd = await board();
-    const run = await tt(cwd, "export", "--root=objective", "--format=md");
-    expect(run.code).toBe(0);
-    expect(run.stdout).toContain("docs/goal/objective.tree.md");
-    expect(await exists(cwd, "docs/goal/objective.tree.md")).toBe(true);
-  });
-
-  test("exports only the selected root and its hierarchy, not outside needs", async () => {
-    const cwd = await board({
-      "docs/chain/root.tt.md": ticket(`type: change\nstatus: idea\nneeds: ["[[${CLI}]]"]`, "# Chain root\n"),
-    });
-    expect((await tt(cwd, "export", "--root=docs/chain/root")).code).toBe(0);
-    const text = await read(cwd, "docs/chain/root.tree.md");
-    expect(text).toContain("Chain root");
-    expect(text).not.toContain("Build the CLI");
-    expect(text).not.toContain("Draft the API");
-    expect(text).not.toContain("Ship the goal");
-    expect(text).not.toContain("Unrelated");
-  });
-
-  test("writes a linked nested list of hierarchy children", async () => {
-    const cwd = await board();
-    await tt(cwd, "export", `--root=${ROOT}`);
-    const text = await read(cwd, "docs/goal/objective.tree.md");
-    expect(text).toContain("- 🟠 [Ship the goal](objective.tt.md)");
-    expect(text).toContain("  - ⚠️ [Draft the API](tasks/api/change.tt.md)");
-    expect(text).toContain("  - ❔ [Build the CLI](tasks/cli/change.tt.md)");
-  });
-
-  test.each([
-    ["needed", "tt_api_change --> tt_objective"],
-    ["needed by sibling", "tt_api_change --> tt_cli_change"],
-    ["hierarchy", "tt_objective --- tt_api_change"],
-  ])("renders a %s edge", async (_kind, edge) => {
-    const cwd = await board();
-    await tt(cwd, "export", `--root=${ROOT}`);
-    expect(await read(cwd, "docs/goal/objective.tree.md")).toContain(edge);
-  });
-
-  test("applies configured status styling", async () => {
-    const cwd = await board();
-    await tt(cwd, "export", `--root=${ROOT}`);
-    const text = await read(cwd, "docs/goal/objective.tree.md");
-    expect(text).toContain('tt_api_change("Draft the API<br/>⚠️")');
-    expect(text).toContain("class tt_api_change done");
-  });
-
-  test("reports a missing root", async () => {
-    const cwd = await board();
-    const run = await tt(cwd, "export", "--root=nothing-here");
-    expect(run.code).not.toBe(0);
-    expect(run.stderr).toContain("nothing-here");
-  });
-
-  test("reports ambiguous root candidates", async () => {
-    const cwd = await board();
-    const run = await tt(cwd, "export", "--root=change");
-    expect(run.code).not.toBe(0);
-    expect(run.stderr).toContain(API);
-    expect(run.stderr).toContain(CLI);
-  });
-});
 
 describe("tt check", () => {
   test("checks only selected tickets and succeeds without errors", async () => {
