@@ -33,6 +33,8 @@ and each fold-type ticket within the recurse depth gets its tree written next to
 A ticket reached more than once gets one file.
 In these trees, fold-type tickets below the root are marked 📁 and show only their fold-type descendants;
 those with a tree file link to it.
+Links in the printed tree are relative to the root ticket's folder, as if saved as its `.tree.md`.
+Existing tree files are overwritten.
 
 ```text
 $ smh tickets tree graph --fold=objective --recurse-depth=1
