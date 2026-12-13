@@ -1,21 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-
-const cli = join(import.meta.dir, "../src/cli.ts");
-
-async function workspace(files: Record<string, string>): Promise<string> {
-  const cwd = await mkdtemp(join(tmpdir(), "smh-tree-"));
-  for (const [path, content] of Object.entries(files)) {
-    await mkdir(dirname(join(cwd, path)), { recursive: true });
-    await writeFile(join(cwd, path), content);
-  }
-  return cwd;
-}
-
-const ticket = (type: string, status: string, needs: string[] = []) =>
-  `---\ntype: ${type}\nstatus: ${status}\n${needs.length ? `needs:\n${needs.map((n) => `  - "[[${n}]]"`).join("\n")}\n` : ""}---\n# ${type}\n`;
+import { lines, smh as run, ticket, workspace } from "./workspace.ts";
 
 // graph → change-a → spike-a; graph → sub → research-a, sub → deep → change-b.
 // change-a needs outside/lib (shown as a leaf, without part); research-a needs change-a and outside/lib (both already shown).
@@ -32,15 +16,7 @@ const graph = await workspace({
   "outside/lib/part.tt.md": ticket("spike", "ready"),
 });
 
-async function smh(...args: string[]) {
-  const proc = Bun.spawn(["bun", cli, ...args], { cwd: graph, stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, code] = await Promise.all([
-    new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited,
-  ]);
-  return { stdout, stderr, code };
-}
-
-const lines = (...rows: string[]) => rows.join("\n") + "\n";
+const smh = (...args: string[]) => run(graph, ...args);
 
 test("peek depth 1 shows the root's tickets and only the fold-type tickets of sub-objectives", async () => {
   const { stdout, code } = await smh("tickets", "tree", "graph", "--fold=objective", "--peek-depth=1");
