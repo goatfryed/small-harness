@@ -17,17 +17,19 @@ async function workspace(files: Record<string, string>): Promise<string> {
 const ticket = (type: string, status: string, needs: string[] = []) =>
   `---\ntype: ${type}\nstatus: ${status}\n${needs.length ? `needs:\n${needs.map((n) => `  - "[[${n}]]"`).join("\n")}\n` : ""}---\n# ${type}\n`;
 
-// graph → change-a → spike-a; graph → sub → research-a, sub → deep → change-b; graph → change-a needs outside/lib.
+// graph → change-a → spike-a; graph → sub → research-a, sub → deep → change-b.
+// change-a needs outside/lib (shown as a leaf, without part); research-a needs change-a and outside/lib (both already shown).
 const graph = await workspace({
   ".tiny-ticket.yaml": 'paths:\n  - "**"\nindex: [objective]\n',
   "graph.tt.md": ticket("objective", "running"),
   "graph/change-a.tt.md": ticket("change", "ready", ["outside/lib.tt"]),
   "graph/change-a/spike-a.tt.md": ticket("spike", "done"),
   "graph/sub/objective.tt.md": ticket("objective", "ready"),
-  "graph/sub/research-a.tt.md": ticket("research", "ready"),
+  "graph/sub/research-a.tt.md": ticket("research", "ready", ["graph/change-a.tt", "outside/lib.tt"]),
   "graph/sub/deep/objective.tt.md": ticket("objective", "backlog"),
   "graph/sub/deep/change-b.tt.md": ticket("change", "backlog"),
   "outside/lib.tt.md": ticket("change", "done"),
+  "outside/lib/part.tt.md": ticket("spike", "ready"),
 });
 
 async function smh(...args: string[]) {
@@ -109,7 +111,7 @@ test("fold takes repeated options and comma lists", async () => {
 });
 
 test("rejects invalid usage", async () => {
-  for (const args of [["tickets", "tree"], ["tickets", "tree", "graph", "--peek-depth=-2"], ["tickets", "tree", "graph", "--depth=1"], ["tickets", "tree", "missing"]]) {
+  for (const args of [["tickets", "tree"], ["tickets", "tree", "graph", "--peek-depth=-2"], ["tickets", "tree", "graph", "--depth=1"], ["tickets", "tree", "graph", "--peek-depth="], ["tickets", "tree", "missing"]]) {
     const { stdout, stderr, code } = await smh(...args);
     expect(code).toBe(1);
     expect(stdout).toBe("");
