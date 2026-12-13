@@ -348,6 +348,19 @@ async function check(input: unknown, cwd: string, config: Config): Promise<{ fin
   return validateTickets(all, texts, config, refs);
 }
 
+export { hierarchy } from "./hierarchy.ts";
+
+/** Loads all configured tickets and resolves `root` among them, for views built on the core. */
+export async function loadTickets(root: string, options: ToolOptions): Promise<{
+  root: Ticket;
+  tickets: Ticket[];
+  index: string[];
+}> {
+  const config = await configuration(options.cwd);
+  const all = await tickets(options.cwd, config.paths);
+  return { root: resolveTicket(all, root, "Root"), tickets: all, index: config.index };
+}
+
 export async function exportTree(ref: string, options: ToolOptions): Promise<string> {
   const config = await configuration(options.cwd);
   const all = await tickets(options.cwd, config.paths);
