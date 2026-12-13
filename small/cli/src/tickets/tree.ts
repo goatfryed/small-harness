@@ -20,10 +20,8 @@ export function selectTree(root: Ticket, tickets: Ticket[], index: string[], opt
 
 function walk(root: Ticket, tickets: Ticket[], index: string[]): TreeNode {
   const byKey = new Map(tickets.map((ticket) => [ticket.key, ticket]));
-  const children = new Map<string, Ticket[]>();
-  for (const [child, parent] of hierarchy(tickets, index).parents) {
-    children.set(parent, [...children.get(parent) ?? [], byKey.get(child)!]);
-  }
+  const { parents } = hierarchy(tickets, index);
+  const children = Map.groupBy(tickets.filter(({ key }) => parents.has(key)), ({ key }) => parents.get(key)!);
   const inFolders = new Set<string>();
   (function claim(ticket: Ticket) {
     inFolders.add(ticket.key);
