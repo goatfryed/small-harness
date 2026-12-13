@@ -21,19 +21,11 @@
         "string",
         "null"
       ],
-      "minLength": 1,
       "description": "Who holds the ticket: any string, not validated. Missing or `null` means unassigned."
     },
-    "dependencies": {
+    "needs": {
       "type": "array",
-      "description": "Tickets this one depends on. A record; it does not block by itself.",
-      "items": {
-        "$ref": "#/$defs/ticketLink"
-      }
-    },
-    "blocks": {
-      "type": "array",
-      "description": "Tickets this one actively blocks.",
+      "description": "Tickets whose output this one needs, as full wikilinks. Does not gate starting.",
       "items": {
         "$ref": "#/$defs/ticketLink"
       }
@@ -43,7 +35,7 @@
   "$defs": {
     "ticketLink": {
       "type": "string",
-      "pattern": "^\\[\\[[^\\]]+\\.tt\\]\\]$",
+      "pattern": "^\\[\\[(?!\\.\\.?/)(?!.*/\\.\\.?/)[^/\\[\\]*?]+(?:/[^/\\[\\]*?]+)*\\.tt\\]\\]$",
       "description": "A ticket as its full wikilink, such as `[[agent-teams/tiny-ticket/tasks/api-draft.tt]]`."
     }
   }

@@ -1,10 +1,16 @@
 import { dirname, relative } from "node:path";
 import type { Ticket } from "./index.ts";
+import { hierarchy } from "./hierarchy.ts";
 
 type Statuses = Record<string, { "mmd-class": string[]; icon: string }>;
 type IdEntry = { key: string; parts: string[]; length: number };
-type Edge = { child: Ticket; parent: Ticket; blocked: boolean };
-type Tree = { nodes: Ticket[]; edges: Edge[]; items: { ticket: Ticket; depth: number }[] };
+type Edge = { needed: Ticket; needing: Ticket };
+type Tree = {
+  nodes: Ticket[];
+  edges: Edge[];
+  hierarchyEdges: { parent: Ticket; child: Ticket }[];
+  items: { ticket: Ticket; depth: number }[];
+};
 
 const classDefs = [
   "idea fill:#1A1A1A,stroke:#777D89,stroke-width:2px",
@@ -93,32 +99,42 @@ function nodeIds(tickets: Ticket[]): Map<string, string> {
   return numberCollisions(entries);
 }
 
-function walkTree(root: Ticket, tickets: Ticket[]): Tree {
-  const byKey = new Map(tickets.map((ticket) => [ticket.key, ticket]));
+function walkTree(root: Ticket, tickets: Ticket[], indexNames: string[]): Tree {
+  const { parents } = hierarchy(tickets, indexNames);
+  const children = new Map<string, Ticket[]>();
+  for (const ticket of tickets) {
+    const parent = parents.get(ticket.key);
+    if (!parent) continue;
+    const siblings = children.get(parent) ?? [];
+    siblings.push(ticket);
+    children.set(parent, siblings);
+  }
   const nodes = new Map<string, Ticket>();
   const edges: Edge[] = [];
+  const hierarchyEdges: Tree["hierarchyEdges"] = [];
   const items: Tree["items"] = [];
 
   function visit(ticket: Ticket, depth: number) {
-    items.push({ ticket, depth });
     if (nodes.has(ticket.key)) return;
     nodes.set(ticket.key, ticket);
-
-    for (const dependency of ticket.dependencies ?? []) {
-      const child = byKey.get(dependency.key);
-      if (!child) continue;
-
-      edges.push({
-        child,
-        parent: ticket,
-        blocked: child.blocks?.some((block) => block.key === ticket.key) ?? false,
-      });
+    items.push({ ticket, depth });
+    for (const child of children.get(ticket.key) ?? []) {
+      if (nodes.has(child.key)) continue;
+      hierarchyEdges.push({ parent: ticket, child });
       visit(child, depth + 1);
     }
   }
 
   visit(root, 0);
-  return { nodes: [...nodes.values()], edges, items };
+  const byKey = new Map(tickets.map((ticket) => [ticket.key, ticket]));
+  for (const needing of nodes.values()) {
+    for (const relation of needing.needs ?? []) {
+      const resolved = byKey.get(relation.key);
+      const needed = resolved && nodes.get(resolved.key);
+      if (needed) edges.push({ needed, needing });
+    }
+  }
+  return { nodes: [...nodes.values()], edges, hierarchyEdges, items };
 }
 
 function statusFor(ticket: Ticket, statuses: Statuses): Statuses[string] | undefined {
@@ -146,8 +162,8 @@ function renderNodes(nodes: Ticket[], ids: Map<string, string>, root: Ticket, st
 }
 
 function renderEdges(edges: Edge[], ids: Map<string, string>): string[] {
-  return edges.map(({ child, parent, blocked }) =>
-    `${ids.get(child.key)!} ${blocked ? "-->" : "-.->"} ${ids.get(parent.key)!}`);
+  return edges.map(({ needed, needing }) =>
+    `${ids.get(needed.key)!} --> ${ids.get(needing.key)!}`);
 }
 
 function renderClasses(nodes: Ticket[], ids: Map<string, string>, statuses: Statuses): string[] {
@@ -173,12 +189,13 @@ function renderList(items: Tree["items"], root: Ticket, statuses: Statuses): str
     `${"  ".repeat(depth)}- ${iconFor(ticket, statuses)} [${ticket.title ?? ticket.key}](${relativeLink(ticket, root)})`);
 }
 
-export function renderTree(root: Ticket, all: Ticket[], statuses: Statuses): string {
-  const tree = walkTree(root, all);
+export function renderTree(root: Ticket, all: Ticket[], statuses: Statuses, indexNames: string[] = []): string {
+  const tree = walkTree(root, all, indexNames);
   const ids = nodeIds(tree.nodes);
   const graph = [
     "---", "config:", "  layout: elk", "---", "flowchart RL",
     ...renderNodes(tree.nodes, ids, root, statuses),
+    ...tree.hierarchyEdges.map(({ parent, child }) => `${ids.get(parent.key)!} --- ${ids.get(child.key)!}`),
     ...renderEdges(tree.edges, ids),
     ...renderClasses(tree.nodes, ids, statuses),
   ];

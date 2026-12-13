@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tiny-ticket configuration",
+  "type": "object",
+  "required": ["paths"],
+  "properties": {
+    "paths": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Globs of managed ticket paths, relative to the working directory."
+    },
+    "index": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "pattern": "^(?!\\.{1,2}$)[^/\\\\]+$" },
+      "description": "Additional index ticket names without .tt.md. index.tt.md is always an index."
+    },
+    "types": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Ticket types accepted by check."
+    },
+    "statuses": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["mmd-class", "icon"],
+        "properties": {
+          "mmd-class": { "type": "array", "items": { "type": "string" } },
+          "icon": { "type": "string" }
+        }
+      },
+      "description": "Statuses in board order, with Mermaid classes and icons."
+    }
+  }
+}

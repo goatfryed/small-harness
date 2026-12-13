@@ -1,11 +1,10 @@
 {
   "name": "update",
-  "description": "Update a ticket. For now only its status: any status can change to any other; tiny-ticket attaches no meaning to statuses. Changes only the given fields.",
+  "description": "Update a ticket's status, assignee, or needs. Replacing or clearing another assignee requires steal. Changes only the given fields.",
   "inputSchema": {
     "type": "object",
     "required": [
-      "ticket",
-      "status"
+      "ticket"
     ],
     "properties": {
       "ticket": {
@@ -15,8 +14,30 @@
       "status": {
         "type": "string",
         "description": "New status."
+      },
+      "assignee": {
+        "type": ["string", "null"],
+        "description": "New assignee, or null to unassign."
+      },
+      "steal": {
+        "type": "boolean",
+        "description": "Allow replacing or clearing an existing assignee."
+      },
+      "needs": {
+        "type": "array",
+        "description": "Replace all needs with these full ticket wikilinks; an empty array clears them.",
+        "items": {
+          "type": "string",
+          "pattern": "^\\[\\[(?!\\.\\.?/)(?!.*/\\.\\.?/)[^/\\[\\]*?]+(?:/[^/\\[\\]*?]+)*\\.tt\\]\\]$"
+        }
       }
     },
+    "anyOf": [
+      { "required": ["status"] },
+      { "required": ["assignee"] },
+      { "required": ["needs"] }
+    ],
+    "dependentRequired": { "steal": ["assignee"] },
     "additionalProperties": false
   },
   "outputSchema": {

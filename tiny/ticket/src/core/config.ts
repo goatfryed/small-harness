@@ -4,6 +4,7 @@ export type Config = {
   paths: Bun.Glob[];
   statuses: Record<string, { "mmd-class": string[]; icon: string }>;
   types?: string[];
+  index: string[];
 };
 
 export async function configuration(cwd: string): Promise<Config> {
@@ -17,6 +18,7 @@ export async function configuration(cwd: string): Promise<Config> {
     paths?: unknown;
     statuses?: unknown;
     types?: unknown;
+    index?: unknown;
   } | null;
   if (!config || !Array.isArray(config.paths) || !config.paths.every((p) => typeof p === "string")) {
     throw new Error("Configuration paths must be an array of globs");
@@ -31,9 +33,14 @@ export async function configuration(cwd: string): Promise<Config> {
   if (config.types !== undefined && (!Array.isArray(config.types) || !config.types.every((type) => typeof type === "string"))) {
     throw new Error("Invalid types configuration");
   }
+  if (config.index !== undefined && (!Array.isArray(config.index) ||
+      !config.index.every((name) => typeof name === "string" && name.length > 0 && !/[\/\\]/.test(name) && name !== "." && name !== ".."))) {
+    throw new Error("Invalid index configuration");
+  }
   return {
     paths: config.paths.map((path) => new Bun.Glob(path)),
     statuses: statuses as Config["statuses"],
     types: config.types as string[] | undefined,
+    index: (config.index ?? []) as string[],
   };
 }

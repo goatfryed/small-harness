@@ -1,11 +1,12 @@
 import { mkdir, open, realpath, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { renderTree } from "./render.ts";
-import { matchesRef } from "./refs.ts";
+import { isFullWikilink, matchesRef } from "./refs.ts";
 import { validateTickets, type Finding } from "./validate.ts";
 import { configuration, type Config } from "./config.ts";
+import { isAlias, isMap, isScalar, isSeq, parseDocument, visit } from "yaml";
 
-export type ToolName = "query" | "update" | "assign" | "link" | "create" | "check";
+export type ToolName = "query" | "update" | "create" | "check";
 
 export interface ToolOptions {
   /** Where the configuration is read; keys and paths are relative to it. */
@@ -16,7 +17,6 @@ export class NotImplementedError extends Error {
   override name = "NotImplementedError";
 }
 
-type Relation = { key: string };
 export type Ticket = {
   key: string;
   wikilink: string;
@@ -25,10 +25,7 @@ export type Ticket = {
   type: string | null;
   status: string | null;
   assignee: string | null;
-  dependencies: Relation[] | null;
-  dependents: Relation[];
-  blocks: Relation[] | null;
-  blockedBy: (Relation & { status: string | null })[];
+  needs: { key: string; status: string | null }[] | null;
 };
 
 function title(body: string): string | null {
@@ -62,14 +59,14 @@ function summary(path: string, text: string): Ticket {
       data = null;
     }
   }
-  function relations(field: string): Relation[] | null {
+  function needs(): Ticket["needs"] {
     if (!data) return null;
-    if (!Object.hasOwn(data, field)) return [];
-    const value = data[field];
+    if (!Object.hasOwn(data, "needs")) return [];
+    const value = data.needs;
     if (!Array.isArray(value)) return null;
     return value
-      .filter((link): link is string => typeof link === "string" && /^\[\[[^\]]+\.tt\]\]$/.test(link))
-      .map((link) => ({ key: link.slice(2, -2) }));
+      .filter(isFullWikilink)
+      .map((link) => ({ key: link.slice(2, -2), status: null }));
   }
   const key = path.slice(0, -3);
   return {
@@ -78,8 +75,7 @@ function summary(path: string, text: string): Ticket {
     type: typeof data?.type === "string" ? data.type : null,
     status: typeof data?.status === "string" ? data.status : null,
     assignee: typeof data?.assignee === "string" ? data.assignee : null,
-    dependencies: relations("dependencies"), dependents: [],
-    blocks: relations("blocks"), blockedBy: [],
+    needs: needs(),
   };
 }
 
@@ -94,14 +90,19 @@ async function tickets(cwd: string, paths: Bun.Glob[]): Promise<Ticket[]> {
     summary(path, await Bun.file(join(cwd, path)).text())));
   const byKey = new Map(all.map((ticket) => [ticket.key, ticket]));
   for (const ticket of all) {
-    for (const { key } of ticket.dependencies ?? []) {
-      byKey.get(key)?.dependents.push({ key: ticket.key });
-    }
-    for (const { key } of ticket.blocks ?? []) {
-      byKey.get(key)?.blockedBy.push({ key: ticket.key, status: ticket.status });
-    }
+    for (const need of ticket.needs ?? []) need.status = byKey.get(need.key)?.status ?? null;
   }
   return all;
+}
+
+function resolveTicket(all: Ticket[], ref: string, label: string): Ticket {
+  const normalized = ref.replace(/^\[\[|\]\]$/g, "").replace(/\.md$/, "").replace(/\.tt$/, "") + ".tt";
+  const exact = all.find((ticket) => ticket.key === normalized);
+  const matches = exact ? [exact] : all.filter((ticket) => matchesRef(ticket.key, ref));
+  if (matches.length !== 1) {
+    throw new Error(`${label} ${ref} matches ${matches.length ? matches.map((t) => t.key).join(", ") : "no tickets"}`);
+  }
+  return matches[0]!;
 }
 
 function inputObject(input: unknown, allowed: string[]): Record<string, unknown> {
@@ -111,7 +112,7 @@ function inputObject(input: unknown, allowed: string[]): Record<string, unknown>
 }
 
 async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ tickets: Ticket[] }> {
-  const params = inputObject(input, ["ticket", "status", "type", "assignee", "blocked", "blocking"]);
+  const params = inputObject(input, ["ticket", "status", "type", "assignee", "needing", "needed"]);
   for (const field of ["ticket", "status", "type", "assignee"]) {
     const value = params[field];
     if (value !== undefined && (!Array.isArray(value) ||
@@ -119,7 +120,7 @@ async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ 
       throw new Error(`Invalid ${field}`);
     }
   }
-  for (const field of ["blocked", "blocking"]) {
+  for (const field of ["needing", "needed"]) {
     if (params[field] !== undefined && typeof params[field] !== "boolean") throw new Error(`Invalid ${field}`);
   }
   const all = await tickets(cwd, paths);
@@ -128,8 +129,8 @@ async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ 
     (params.status === undefined || (ticket.status !== null && (params.status as string[]).includes(ticket.status))) &&
     (params.type === undefined || (ticket.type !== null && (params.type as string[]).includes(ticket.type))) &&
     (params.assignee === undefined || (params.assignee as (string | null)[]).includes(ticket.assignee)) &&
-    (params.blocked === undefined || params.blocked === (ticket.blockedBy.length > 0)) &&
-    (params.blocking === undefined || params.blocking === ((ticket.blocks?.length ?? 0) > 0))
+    (params.needing === undefined || params.needing === ((ticket.needs?.length ?? 0) > 0)) &&
+    (params.needed === undefined || params.needed === all.some((other) => other.needs?.some(({ key }) => key === ticket.key)))
   ) };
 }
 
@@ -152,11 +153,12 @@ async function ticketDirectory(cwd: string, path: string): Promise<string> {
 }
 
 async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<Ticket> {
-  const params = inputObject(input, ["key", "type", "status", "body"]);
+  const params = inputObject(input, ["key", "type", "status", "body", "needs"]);
   if (typeof params.key !== "string" || typeof params.type !== "string" ||
       typeof params.status !== "string" || typeof params.body !== "string") {
     throw new Error("Invalid create input");
   }
+  if (params.needs !== undefined && !validLinks(params.needs)) throw new Error("Invalid needs");
   if (!params.key || isAbsolute(params.key) || params.key.endsWith(".md") ||
       params.key.split("/").some((part) => !part || part === "." || part === "..")) {
     throw new Error("Invalid ticket key");
@@ -167,7 +169,8 @@ async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<T
   if (!paths.some((glob) => glob.match(path))) throw new Error(`Ticket is outside configured paths: ${path}`);
 
   const directory = await ticketDirectory(cwd, path);
-  const text = `---\n${Bun.YAML.stringify({ type: params.type, status: params.status }, null, 2)}\n---\n${params.body}`;
+  const data = { type: params.type, status: params.status, ...(params.needs === undefined ? {} : { needs: params.needs }) };
+  const text = `---\n${Bun.YAML.stringify(data, null, 2)}\n---\n${params.body}`;
   const file = await open(resolve(directory, path.split("/").at(-1)!), "wx");
   try {
     await file.writeFile(text);
@@ -176,6 +179,85 @@ async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<T
   }
   const all = await tickets(cwd, paths);
   return all.find((ticket) => ticket.key === key) ?? summary(path, text);
+}
+
+function validLinks(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isFullWikilink);
+}
+
+async function update(input: unknown, cwd: string, config: Config): Promise<Ticket> {
+  const params = inputObject(input, ["ticket", "status", "assignee", "steal", "needs"]);
+  const hasStatus = Object.hasOwn(params, "status");
+  const hasAssignee = Object.hasOwn(params, "assignee");
+  const hasNeeds = Object.hasOwn(params, "needs");
+  if (typeof params.ticket !== "string" || (!hasStatus && !hasAssignee && !hasNeeds) ||
+      (hasStatus && typeof params.status !== "string") ||
+      (hasNeeds && !validLinks(params.needs)) ||
+      (hasAssignee && params.assignee !== null && typeof params.assignee !== "string") ||
+      (Object.hasOwn(params, "steal") && (!hasAssignee || typeof params.steal !== "boolean"))) {
+    throw new Error("Invalid update input");
+  }
+  const ref = params.ticket.startsWith("[[") && params.ticket.endsWith("]]")
+    ? params.ticket.slice(2, -2) : params.ticket;
+  if (/[*?[]/.test(ref)) throw new Error("Invalid update input");
+  if (hasStatus && !Object.hasOwn(config.statuses, params.status as string)) throw new Error(`Unknown status: ${params.status}`);
+
+  const ticket = resolveTicket(await tickets(cwd, config.paths), params.ticket, "Ticket");
+  if (hasAssignee && ticket.assignee !== null && ticket.assignee !== params.assignee && params.steal !== true) {
+    throw new Error(`Ticket is assigned to ${ticket.assignee}`);
+  }
+  const fields: [string, string | null | string[]][] = [];
+  if (hasStatus) fields.push(["status", params.status as string]);
+  if (hasAssignee && ticket.assignee !== params.assignee) fields.push(["assignee", params.assignee as string | null]);
+  if (hasNeeds) fields.push(["needs", params.needs as string[]]);
+  if (!fields.length) return ticket;
+  const path = join(cwd, ticket.path);
+  const text = await Bun.file(path).text();
+  const frontmatter = /^---\r?\n([\s\S]*?)^---(?:\r?\n|$)/m.exec(text);
+  if (!frontmatter || frontmatter.index !== 0) throw new Error("Ticket has no valid frontmatter");
+  let source = frontmatter[1]!;
+  for (const [field, newValue] of fields) {
+    const doc = parseDocument(source);
+    if (doc.errors.length || (doc.contents && !isMap(doc.contents))) throw new Error("Invalid ticket frontmatter");
+    const map = isMap(doc.contents) ? doc.contents : null;
+    const pair = map?.items.find((item) => item.key && "value" in item.key && item.key.value === field);
+    if (pair?.value && !isScalar(pair.value) && !isAlias(pair.value) && !(field === "needs" && isSeq(pair.value))) {
+      throw new Error(`Cannot safely update non-scalar ${field}`);
+    }
+    if (pair?.value && (isScalar(pair.value) || isSeq(pair.value)) && pair.value.anchor) {
+      const anchor = pair.value.anchor;
+      let referenced = false;
+      visit(doc, (_key, node) => {
+        if (isAlias(node) && node.source === anchor) referenced = true;
+      });
+      if (referenced) throw new Error(`Cannot safely update referenced ${field} anchor`);
+    }
+    const value = JSON.stringify(newValue);
+    if (pair?.value && "range" in pair.value && pair.value.range) {
+      const [start, end] = pair.value.range;
+      const original = source.slice(start, end);
+      if (field === "needs" && isSeq(pair.value) && /(^|\s)#/.test(original)) {
+        throw new Error("Cannot safely update commented needs list");
+      }
+      const blockComment = /^[|>][^\r\n]*?(\s+#[^\r\n]*)/.exec(original)?.[1] ?? "";
+      source = source.slice(0, start) + (start === end ? " " : "") + value +
+        blockComment +
+        (original.endsWith("\n") ? (original.endsWith("\r\n") ? "\r\n" : "\n") : "") + source.slice(end);
+    } else if (map?.flow && map.range) {
+      const pos = map.range[1] - 1;
+      const prefix = source.slice(0, pos);
+      const last = map.items.at(-1);
+      const lastNode = last?.value ?? last?.key;
+      const tail = lastNode && "range" in lastNode && lastNode.range
+        ? source.slice(lastNode.range[1], pos).replace(/#[^\r\n]*/g, "") : "";
+      source = prefix + (map.items.length && !/,/.test(tail) ? ", " : " ") + `${field}: ${value}` + source.slice(pos);
+    } else {
+      source += `${field}: ${value}${text.startsWith("---\r\n") ? "\r\n" : "\n"}`;
+    }
+  }
+  const offset = frontmatter.index + frontmatter[0].indexOf("\n") + 1;
+  await writeFile(path, text.slice(0, offset) + source + text.slice(offset + frontmatter[1]!.length));
+  return (await tickets(cwd, config.paths)).find((item) => item.key === ticket.key)!;
 }
 
 async function check(input: unknown, cwd: string, config: Config): Promise<{ findings: Finding[] }> {
@@ -195,22 +277,17 @@ async function check(input: unknown, cwd: string, config: Config): Promise<{ fin
 export async function exportTree(ref: string, options: ToolOptions): Promise<string> {
   const config = await configuration(options.cwd);
   const all = await tickets(options.cwd, config.paths);
-  const normalized = ref.replace(/^\[\[|\]\]$/g, "").replace(/\.md$/, "").replace(/\.tt$/, "") + ".tt";
-  const exact = all.find((ticket) => ticket.key === normalized);
-  const matches = exact ? [exact] : all.filter((ticket) => matchesRef(ticket.key, ref));
-  if (matches.length !== 1) {
-    throw new Error(`Root ${ref} matches ${matches.length ? matches.map((t) => t.key).join(", ") : "no tickets"}`);
-  }
-  const root = matches[0]!;
+  const root = resolveTicket(all, ref, "Root");
   const output = root.path.replace(/\.tt\.md$/, ".tree.md");
-  await writeFile(join(options.cwd, output), renderTree(root, all, config.statuses));
+  await writeFile(join(options.cwd, output), renderTree(root, all, config.statuses, config.index));
   return output;
 }
 
 /** Resolves to output matching the tool's `outputSchema`; a tool failure rejects with an `Error`. */
 export async function runTool(name: ToolName, input: unknown, options: ToolOptions): Promise<unknown> {
-  if (name !== "create" && name !== "query" && name !== "check") throw new NotImplementedError(`tool "${name}" is not implemented`);
+  if (name !== "create" && name !== "query" && name !== "check" && name !== "update") throw new NotImplementedError(`tool "${name}" is not implemented`);
   const config = await configuration(options.cwd);
   if (name === "check") return check(input, options.cwd, config);
+  if (name === "update") return update(input, options.cwd, config);
   return name === "create" ? create(input, options.cwd, config.paths) : query(input, options.cwd, config.paths);
 }

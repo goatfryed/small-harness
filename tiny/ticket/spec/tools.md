@@ -12,12 +12,10 @@ This document describes the behavior the schemas cannot express.
 
 | Tool | Purpose |
 | --- | --- |
-| [`query`](schemas/tools/query.json) `({ ticket?, status?, type?, assignee?, blocked?, blocking?, scope? })` → TicketSummary[] | Tickets matching the filters, optionally with parts of their bodies. |
-| [`update`](schemas/tools/update.json) `({ ticket, status })` → TicketSummary | Set a ticket's status; more fields may follow. |
-| [`assign`](schemas/tools/assign.json) `({ ticket, identity, steal? })` → TicketSummary | Assign or unassign a ticket; refuses to take it from someone else without `steal`. |
-| [`link`](schemas/tools/link.json) `({ ticket, target, dependsOn, blockedBy? })` → `{ tickets }` | Set or remove a dependency and the block on it, from the dependent side. |
-| [`create`](schemas/tools/create.json) `({ key, type, body, status? })` → TicketSummary | Create `{key}.tt.md` with a caller-written body. |
-| [`check`](schemas/tools/check.json) `({ ticket? })` → `{ findings }` | Validate tickets against the configuration and dependency rules. |
+| [`query`](schemas/tools/query.json) `({ ticket?, status?, type?, assignee?, needing?, needed?, scope? })` → `{ tickets }` | Tickets matching the filters, optionally with parts of their bodies. |
+| [`update`](schemas/tools/update.json) `({ ticket, status?, assignee?, steal?, needs? })` → TicketSummary | Set a ticket's status, assignee, or needs, with a guard against taking it from someone else. |
+| [`create`](schemas/tools/create.json) `({ key, type, body, status?, needs? })` → TicketSummary | Create `{key}.tt.md` with a caller-written body. |
+| [`check`](schemas/tools/check.json) `({ ticket? })` → `{ findings }` | Validate tickets against the configuration and ticket rules. |
 
 The MCP server exposes these tools; registered as the server `tinyticket`,
 clients such as OpenCode prefix them: `tinyticket_query`, `tinyticket_update`, and so on.
@@ -27,11 +25,10 @@ CLI commands use the short names: `tt query --status approved --json`.
 
 In OpenCode Code Mode, the tools are called as `tools.tinyticket.{name}(input)`.
 Each tool returns the structured output its `outputSchema` describes and throws on failure,
-so scripts can chain calls without parsing text. For example, create a ticket and link it in one run:
+so scripts can chain calls without parsing text. For example, create a ticket that needs another:
 
 ```js
-const t = await tools.tinyticket.create({ type: "change", key: "docs/work/agent-teams/tiny-ticket/tasks/file-model/change", status: "refined", body });
-await tools.tinyticket.link({ ticket: t.key, target: "api-draft", dependsOn: true, blockedBy: true });
+const t = await tools.tinyticket.create({ type: "change", key: "docs/work/agent-teams/tiny-ticket/tasks/file-model/change", status: "refined", body, needs: ["[[docs/work/agent-teams/tiny-ticket/tasks/api-draft.tt]]"] });
 ```
 
 ## Configuration
@@ -43,14 +40,18 @@ await tools.tinyticket.link({ ticket: t.key, target: "api-draft", dependsOn: tru
   also when the file is `.config/tiny-ticket.yaml`.
 - `paths`: globs of the ticket files tiny-ticket manages, such as `docs/work/**`.
   Lookups only consider `*.tt.md` files matching them, and `create` rejects a key whose file would not match.
+- `index`: optional additional index ticket names without `.tt.md`, such as `objective` or `change`.
+  `index.tt.md` is always an index, even when `index` is omitted.
 
 ```yaml
 # .tiny-ticket.yaml
 paths:
   - docs/work/**
+index: [objective, task, change, spike]
 ```
 
 - Settings used by single tools, such as `statuses`, are described with those tools.
+  The configuration shape is described in [config.schema.json](schemas/config.schema.json).
 
 ## Ticket files
 
@@ -79,27 +80,47 @@ paths:
 - A ticket's title is the text of the first `#` heading in its body, returned as `title`; there is no title field.
   The caller of `create` writes it as part of the body.
 - The frontmatter fields tiny-ticket manages are specified in [ticket.schema.json](schemas/ticket.schema.json).
-  [examples/board](examples/board) shows both layouts, run from that folder: `api-draft.tt.md` blocks `file-model/change.tt.md`,
-  which keeps its notes beside it.
+  [examples/board](examples/board), run from that folder, shows a folder-derived tree:
+  `objective.tt.md` is the parent of `api-draft.tt.md` and `file-model/change.tt.md`.
+  The file model needs the API draft and keeps its notes beside it.
+
+## Hierarchy
+
+The hierarchy is derived from ticket locations, not from needs.
+Only configured ticket files participate.
+For each folder, its index ticket is selected in this order:
+
+1. The ticket beside the folder, such as `foo.tt.md` for `foo/`.
+2. A ticket inside it named `index.tt.md` or one of the configured `index` names, such as `foo/change.tt.md`.
+
+A ticket's parent is its folder's index, or the nearest ancestor folder's index when its folder has none.
+An index ticket is never its own parent: its parent is the nearest index above the folder it indexes.
+For example, `foo/bar.tt.md` is under `foo.tt.md`, `foo/awesome-probe.tt.md` is under `foo/change.tt.md`,
+and `party/tasks/mvp/task.tt.md` can be under `party/objective.tt.md`.
+Each ticket has at most one parent.
+
+`check` reports `index-conflict` warnings at candidate ticket paths when a folder has multiple index tickets inside it,
+or has both a beside and an inside index.
+The beside ticket wins the latter conflict.
 
 ## Keys and links
 
 - Tools take a **ticket ref**: a path, a key, a wikilink, or a key ending that tells the ticket apart,
   such as `adr-writing/change`. `.tt` and the brackets are optional, so `change`, `change.tt`, and `[[change.tt]]` are the same.
-- Tools that change a ticket (`update`, `assign`, `link`) need a ref that resolves to exactly one ticket.
+- `update` needs a ref that resolves to exactly one ticket.
   There, an exact key match wins over endings, so a ticket in the working directory itself stays addressable by its key.
   A ref that resolves to none or several is an error naming the candidates.
 - The `ticket` filter of `query` and `check` is generous: each entry matches every ticket it could mean,
   including both an exact key and the tickets it is an ending of, or is a key glob when it contains `*`, `?`, or `[`.
 - Outputs and files always use the full forms: tools return `key`, `wikilink`, and `path`,
-  and the core writes links to tickets as full wikilinks, never shortened.
+  and `needs` inputs must be full wikilinks, never shortened.
   A stored link breaks only when its ticket moves; `check` reports links that point to no ticket.
 
 ## Writing
 
 - The core writes frontmatter only, except that `create` writes the body it is given.
   It keeps unknown frontmatter fields, comments, and the body as written.
-  `update` changes only the given fields; `assign` changes only `assignee`; `link` changes only `dependencies` and `blocks`.
+  `update` changes only the given fields.
 - Templates and writing instructions live in skills, not in tiny-ticket.
   The caller of `create` gets the body's structure from the skill for the ticket's type.
 - Ticket state is read from the files on every call; there is no database or cache to keep in sync.
@@ -111,7 +132,7 @@ Tickets are edited by hand, so reading is tolerant; writing is strict and follow
 - Every `*.tt.md` file matching `paths` is returned as a ticket, even if its frontmatter is missing or broken.
   One broken ticket never fails a read of the others.
 - `type`, `status`, and `assignee` are `null` when missing or not a string.
-- `dependencies` and `blocks` are `[]` when missing, and `null` when present but not a list.
+- `needs` is `[]` when missing, and `null` when present but not a list.
   List entries that are not ticket wikilinks are ignored.
 - A file without frontmatter reads as all fields missing; unparseable YAML reads as all fields present but unreadable.
 - Fields are validated only where a process needs them, such as a write. `check` reports broken tickets.
@@ -135,8 +156,9 @@ tiny-ticket reads the body for this but never writes it.
 
 - A ticket has at most one assignee, stored as `assignee` in frontmatter.
   An identity is any string, such as `developer`, a session ID, or an e-mail address; tiny-ticket does not validate it.
-- `assign` refuses to change an assignee to a different identity or to `null` unless `steal` is set,
+- `update` refuses to change an assignee to a different identity or to `null` unless `steal` is true,
   and names the current assignee in the error. Assigning the current assignee again changes nothing.
+- `steal` without `assignee` is invalid.
 - The check and the write are not atomic across processes: two callers racing for an unassigned ticket can both succeed,
   and the later write wins. Coordinate assignment through one caller, such as a lead, when that matters.
 
@@ -164,52 +186,38 @@ statuses:
 - `tt mcp` serves the ticket tools over stdio.
 - `tt check [ref...]` validates the selected tickets, or all configured tickets if no refs are given.
   Findings follow the [check contract](schemas/tools/check.json); errors give a non-zero exit status.
-- `tt export --root=<ref>` writes a [dependency tree](#export).
+- `tt export --root=<ref>` writes a [ticket tree](#export).
 
 ## Export
 
-`tt export` follows a root ticket's dependencies transitively and writes a linked Mermaid diagram and nested list.
+`tt export` follows the folder-derived hierarchy from a root ticket and writes a linked Mermaid diagram and nested list.
 The output is written beside the root, replacing `.tt.md` with `.tree.md`; an existing export is overwritten.
 
-Arrows point from prerequisite to dependent: dotted for a dependency alone, solid when the prerequisite also blocks the dependent.
+`needs` links are drawn as separate edges, not used to select children.
+Only relationships whose endpoints are both in the exported subtree are drawn.
+Undirected lines show the folder-derived parent-child hierarchy.
+Solid arrows point from the needed ticket to the ticket that needs it.
 The status icon appears on its own line in each node and beside each list entry.
-Repeated tickets link back to the same file without expanding their children again.
 
-## Dependencies and blocks
+## Needs
 
-Two relations, kept apart on purpose:
-
-- **Dependencies** are a record on the dependent ticket: `foo` depends on `bar`.
-  They never block by themselves.
-- **Blocks** are active locks on the blocking ticket: `bar` blocks `foo`.
-  A ticket is blocked while any ticket lists it in `blocks`; `blockedBy` is derived from that, never stored.
-
-Both are stored in frontmatter as lists of full wikilinks, so Obsidian shows them as links.
+A ticket stores `needs` as a list of full wikilinks to tickets whose output it needs, so Obsidian shows them as links.
+A need does not gate starting the ticket.
 Why a relation exists belongs in the body, not in the link.
 
 ```yaml
-dependencies:
+needs:
   - "[[docs/work/agent-teams/tiny-ticket/tasks/implement-auth.tt]]"
   - "[[docs/work/agent-teams/tiny-ticket/tasks/api-draft.tt]]"
-blocks:
-  - "[[docs/work/agent-teams/party/tasks/file-model/change.tt]]"
 ```
 
-`link` is always called from the dependent side, because a block without a dependency makes no sense.
-`true` sets or keeps the relation, `false` removes it. Omitting `blockedBy` leaves the block unchanged.
+`create` and `update` accept `needs` as an array of full wikilinks.
+An update replaces the whole list; `[]` clears it and omitting it leaves the list unchanged.
+Needed tickets can be in other folders, and a ticket can be needed by several others.
 
-| `dependsOn` | `blockedBy` | Effect on `link({ ticket: foo, target: bar, … })` |
-| --- | --- | --- |
-| `true` | omitted | `foo` depends on `bar`; the block is unchanged. |
-| `true` | `true` | Also `bar` blocks `foo`. |
-| `true` | `false` | The block is lifted; the dependency stays as a record. |
-| `false` | omitted or `false` | The dependency is removed, and with it any block. |
-| `false` | `true` | Invalid: a block needs the dependency. |
-
-Setting a relation that exists, or removing one that does not exist, changes nothing.
-
-tiny-ticket never lifts a block itself; it does not know what any status means.
-Task processing is responsible for assessing a block's effect and lifting it.
-
-Queries look one hop only: blocked or not, blocking or not. There is no transitive graph walk.
-`check` reports dependency cycles, and blocks without a matching dependency, which only hand edits can produce.
+Results include `needs` entries with each needed ticket's `key` and `status`, one hop only.
+A missing needed ticket has `null` status.
+The `needing` and `needed` filters test link existence, not status.
+Callers filter the statuses of needed tickets in Code Mode.
+tiny-ticket gives statuses no meaning and never decides whether a need is met.
+`check` reports the removed fields `dependencies`, `blocks`, and `blocked-by` as `unknown-field` errors.
