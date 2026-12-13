@@ -32,18 +32,20 @@ const graph = await workspace({
   "outside/lib/part.tt.md": ticket("spike", "ready"),
 });
 
-async function smh(...args: string[]) {
-  const proc = Bun.spawn(["bun", cli, ...args], { cwd: graph, stdout: "pipe", stderr: "pipe" });
+async function run(cwd: string, ...args: string[]) {
+  const proc = Bun.spawn(["bun", cli, ...args], { cwd, stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr, code] = await Promise.all([
     new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited,
   ]);
   return { stdout, stderr, code };
 }
 
+const smh = (...args: string[]) => run(graph, ...args);
+
 const lines = (...rows: string[]) => rows.join("\n") + "\n";
 
-test("peek depth 1 shows the root's tickets and only the fold-type tickets of sub-objectives", async () => {
-  const { stdout, code } = await smh("tickets", "tree", "graph", "--fold=objective", "--peek-depth=1");
+test("peeks with limited depth", async () => {
+  const { stdout, code } = await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=1");
   expect(code).toBe(0);
   expect(stdout).toBe(lines(
     "graph [objective, running]",
@@ -55,13 +57,13 @@ test("peek depth 1 shows the root's tickets and only the fold-type tickets of su
   ));
 });
 
-test("peek depth defaults to 1", async () => {
-  const explicit = await smh("tickets", "tree", "graph", "--fold=objective", "--peek-depth=1");
-  expect((await smh("tickets", "tree", "graph", "--fold=objective")).stdout).toBe(explicit.stdout);
+test("peek depth defaults to 2", async () => {
+  const explicit = await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=2");
+  expect((await smh("tickets", "graph", "graph", "--fold=objective")).stdout).toBe(explicit.stdout);
 });
 
-test("peek depth 2 shows the sub-objective's tickets", async () => {
-  const { stdout } = await smh("tickets", "tree", "graph", "--fold=objective", "--peek-depth=2");
+test("peeks into sub-objectives", async () => {
+  const { stdout } = await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=2");
   expect(stdout).toBe(lines(
     "graph [objective, running]",
     "  change-a [change, ready]",
@@ -73,8 +75,8 @@ test("peek depth 2 shows the sub-objective's tickets", async () => {
   ));
 });
 
-test("peek depth 0 shows only fold-type descendants, even of the root", async () => {
-  const { stdout } = await smh("tickets", "tree", "graph", "--fold=objective", "--peek-depth=0");
+test("peek depth 0 folds the root", async () => {
+  const { stdout } = await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=0");
   expect(stdout).toBe(lines(
     "graph [objective, running]",
     "  sub [objective, ready]",
@@ -82,7 +84,7 @@ test("peek depth 0 shows only fold-type descendants, even of the root", async ()
   ));
 });
 
-test("peek depth -1 and no fold types show every ticket", async () => {
+test("peek depth -1 treats descendant depth unlimited", async () => {
   const all = lines(
     "graph [objective, running]",
     "  change-a [change, ready]",
@@ -93,25 +95,64 @@ test("peek depth -1 and no fold types show every ticket", async () => {
     "      change-b [change, backlog]",
     "    research-a [research, ready]",
   );
-  expect((await smh("tickets", "tree", "graph", "--fold=objective", "--peek-depth=-1")).stdout).toBe(all);
-  expect((await smh("tickets", "tree", "graph", "--peek-depth=0")).stdout).toBe(all);
+  expect((await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=-1")).stdout).toBe(all);
 });
 
-test("fold takes repeated options and comma lists", async () => {
+test("no fold types show all tickets", async () => {
+  const unlimited = await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=-1");
+  expect((await smh("tickets", "graph", "graph", "--peek-depth=0")).stdout).toBe(unlimited.stdout);
+});
+
+test("fold accepts comma lists", async () => {
   const expected = lines(
     "graph [objective, running]",
     "  change-a [change, ready]",
+    "    spike-a [spike, done]",
     "    outside/lib [change, done]",
     "  sub [objective, ready]",
     "    deep [objective, backlog]",
     "      change-b [change, backlog]",
+    "    research-a [research, ready]",
   );
-  expect((await smh("tickets", "tree", "graph", "--fold=objective,change")).stdout).toBe(expected);
-  expect((await smh("tickets", "tree", "graph", "--fold=objective", "--fold=change")).stdout).toBe(expected);
+  expect((await smh("tickets", "graph", "graph", "--fold=objective,change")).stdout).toBe(expected);
+});
+
+test("fold accepts repeated options", async () => {
+  const comma = await smh("tickets", "graph", "graph", "--fold=objective,change");
+  expect((await smh("tickets", "graph", "graph", "--fold=objective", "--fold=change")).stdout).toBe(comma.stdout);
+});
+
+test("hides other task types behind folded types", async () => {
+  const { stdout } = await smh("tickets", "graph", "graph", "--fold=objective", "--peek-depth=1");
+  expect(stdout).not.toContain("research-a");
+  expect(stdout).toContain("deep [objective, backlog]");
+});
+
+test("shows fold-type descendants through hidden tickets", async () => {
+  const cwd = await workspace({
+    ".tiny-ticket.yaml": 'paths:\n  - "**"\nindex: [objective]\n',
+    "root.tt.md": ticket("objective", "running"),
+    "root/sub/objective.tt.md": ticket("objective", "ready"),
+    "root/sub/research.tt.md": ticket("research", "ready"),
+    "root/sub/research/deep/objective.tt.md": ticket("objective", "backlog"),
+  });
+  const { stdout, code } = await run(cwd, "tickets", "graph", "root", "--fold=objective", "--peek-depth=1");
+  expect(code).toBe(0);
+  expect(stdout).toBe(lines(
+    "root [objective, running]",
+    "  sub [objective, ready]",
+    "    deep [objective, backlog]",
+  ));
+});
+
+test("help describes graph options", async () => {
+  const { stdout, code } = await smh("tickets", "graph", "--help");
+  expect(code).toBe(0);
+  expect(stdout).toContain("--peek-depth");
 });
 
 test("rejects invalid usage", async () => {
-  for (const args of [["tickets", "tree"], ["tickets", "tree", "graph", "--peek-depth=-2"], ["tickets", "tree", "graph", "--depth=1"], ["tickets", "tree", "graph", "--peek-depth="], ["tickets", "tree", "missing"]]) {
+  for (const args of [["tickets", "graph"], ["tickets", "graph", "graph", "--peek-depth=-2"], ["tickets", "graph", "graph", "--depth=1"], ["tickets", "graph", "graph", "--peek-depth="], ["tickets", "graph", "missing"]]) {
     const { stdout, stderr, code } = await smh(...args);
     expect(code).toBe(1);
     expect(stdout).toBe("");
