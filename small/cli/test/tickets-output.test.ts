@@ -35,8 +35,8 @@ async function workspace(): Promise<string> {
 
 async function graph(cwd: string, ...args: string[]) {
   const proc = Bun.spawn(["bun", cli, "tickets", "graph", "top", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-  const [stdout, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-  return { stdout, code };
+  const [stdout, stderr, code] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+  return { stdout, stderr, code };
 }
 
 const written = (cwd: string) => Array.from(new Bun.Glob("**/*.tree.md").scanSync({ cwd })).sort();
@@ -239,5 +239,35 @@ describe("output option", () => {
   test("help describes the output option", async () => {
     const proc = Bun.spawn(["bun", cli, "tickets", "graph", "--help"], { stdout: "pipe" });
     expect(await new Response(proc.stdout).text()).toContain("--output=plain|md");
+  });
+});
+
+describe("output md write errors", () => {
+  /** A workspace where a directory occupies the file path of the A tree, so writing it fails. */
+  async function blocked() {
+    const cwd = await workspace();
+    await mkdir(join(cwd, A), { recursive: true });
+    return cwd;
+  }
+
+  test("an unwritable target leaves the other files written", async () => {
+    const cwd = await blocked();
+    await graph(cwd, "--output=md", "--fold=objective");
+    expect(written(cwd).filter((path) => path !== A)).toEqual([TOP, B, DEEP, SHARED].sort());
+  });
+
+  test("an unwritable target is named on stderr", async () => {
+    const { stderr } = await graph(await blocked(), "--output=md", "--fold=objective");
+    expect(stderr).toContain(A);
+  });
+
+  test("an unwritable target exits non-zero", async () => {
+    const { code } = await graph(await blocked(), "--output=md", "--fold=objective");
+    expect(code).not.toBe(0);
+  });
+
+  test("an unwritable target is left out of the stdout listing", async () => {
+    const { stdout } = await graph(await blocked(), "--output=md", "--fold=objective");
+    expect(stdout).toBe(listing(TOP, B, DEEP, SHARED));
   });
 });

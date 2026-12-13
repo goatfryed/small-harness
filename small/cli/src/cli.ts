@@ -18,7 +18,9 @@ Print the root's folder tree, including needed tickets outside it as leaves.
 for <n> levels of fold-type tickets (default -1 unlimited, 0 only the root tree, written with =).
 Without --fold only the root tree prints; a ticket prints once, at its shallowest level.
 --output=plain (default) prints the trees to stdout; --output=md instead writes each tree as {ticket}.tree.md next to its ticket
-and prints the written paths. A file holds the Mermaid graph and the ticket list; with --fold there is one file per selected tree,
+and prints the written paths.
+A file that cannot be written fails alone: the others are still written, each error goes to stderr, and the exit code is non-zero.
+A file holds the Mermaid graph and the ticket list; with --fold there is one file per selected tree,
 linked from the tickets that have one, and fold-type tickets below a tree's root show a folder icon.
 Without --fold, --output=md writes one file for the whole tree.
 --fold selects ticket types (repeatable or comma-separated).
@@ -47,8 +49,14 @@ async function ticketsGraph(args: string[]): Promise<string> {
   const roots = recurseRoots(root, tickets, index, fold, Number(recurseDepth));
   if (output === "plain") return roots.map((ticket) => renderPlain(selectTree(ticket, tickets, index, options), index)).join("");
   const files = renderTreeFiles(roots, tickets, index, options, statuses);
-  await Promise.all([...files].map(([path, content]) => writeFile(join(process.cwd(), path), content)));
-  return [...files.keys()].map((path) => path + "\n").join("");
+  const entries = [...files.keys()];
+  const results = await Promise.allSettled([...files].map(([path, content]) => writeFile(join(process.cwd(), path), content)));
+  results.forEach((result, i) => {
+    if (result.status === "fulfilled") return;
+    console.error(`${entries[i]}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`);
+    process.exitCode = 1;
+  });
+  return entries.filter((_, i) => results[i]!.status === "fulfilled").map((path) => path + "\n").join("");
 }
 
 const [group, command, ...args] = process.argv.slice(2);

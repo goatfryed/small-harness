@@ -25,6 +25,7 @@ Without `--fold` only the root tree prints.
 Use `--output=<plain|md>` to choose where the selected trees go.
 `plain` (the default) prints them to stdout, as above.
 `md` writes each tree as a Markdown file `{ticket}.tree.md` next to its ticket and prints the written paths, one per line.
+A file that cannot be written fails alone: the others are still written, each error goes to stderr with the path and reason, and the exit code is non-zero.
 Recursion and `--depth`, `--fold`, and `--peek-depth` select what each file holds; `--output` only changes where it goes.
 
 - Without `--fold` there is one file for the whole tree.
