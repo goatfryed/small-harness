@@ -13,7 +13,7 @@ export function renderPlain(root: TreeNode, index: string[]): string {
 }
 
 /** Folder tickets show by name, and index tickets by their folder; needed tickets outside the folders show by key. */
-function name({ ticket, via }: TreeNode, index: string[]): string {
+export function name({ ticket, via }: TreeNode, index: string[]): string {
   const key = ticket.key.slice(0, -".tt".length);
   if (via === "needs") return key;
   const base = posix.basename(key);
