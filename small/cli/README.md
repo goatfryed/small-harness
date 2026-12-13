@@ -17,6 +17,8 @@ Run it where tiny-ticket's configuration lives.
   `-1` is unlimited; `0` folds even the root.
 - `--recurse-depth=<n>`, default 0: levels of fold-type tickets, below the root, that get their own tree file.
   `0` is no recursion; `-1` is unlimited.
+- `--output=plain|mermaid`, default `plain`: the console tree, or a [Mermaid](#mermaid) document.
+  The output only chooses the renderer; the tree is the same.
 
 ```text
 $ smh tickets tree graph --fold=objective
@@ -43,3 +45,13 @@ $ smh tickets tree graph --fold=objective --recurse-depth=1
     - spike-a [spike, done]
   - 📁 sub [objective, ready] [tree](./graph/sub/objective.tree.md)
 ```
+
+### Mermaid
+
+With `--output=mermaid`, the tree prints as markdown: the root's title, a Mermaid flowchart, and a nested list linking each ticket.
+Undirected lines follow the tree's folder edges.
+Arrows point from a needed ticket to the ticket that needs it, when both are in the tree.
+Each status's `icon` from tiny-ticket's configuration shows in the node and list, and its `mmd-class` array styles the node;
+unlisted statuses show `❔`.
+Links are relative to the root ticket's folder.
+Mermaid output only prints: it does not combine with `--recurse-depth`, whose `.tree.md` files stay markdown lists.

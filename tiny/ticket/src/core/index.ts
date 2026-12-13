@@ -281,10 +281,11 @@ export async function loadTickets(root: string, options: ToolOptions): Promise<{
   root: Ticket;
   tickets: Ticket[];
   index: string[];
+  statuses: Config["statuses"];
 }> {
   const config = await configuration(options.cwd);
   const all = await tickets(options.cwd, config.paths);
-  return { root: resolveTicket(all, root, "Root"), tickets: all, index: config.index };
+  return { root: resolveTicket(all, root, "Root"), tickets: all, index: config.index, statuses: config.statuses };
 }
 
 export async function exportTree(ref: string, options: ToolOptions): Promise<string> {
