@@ -62,3 +62,30 @@ function fold(root: TreeNode, { fold, depth, peek }: TreeOptions): TreeNode {
   }
   return select(root, 0, null)[0]!;
 }
+
+/**
+ * Selects the roots to print: `root`, then the fold-type tickets under it, breadth first, down to `recurseDepth` levels of
+ * fold-type tickets (`-1` unlimited). Each ticket is listed once, at its shallowest level; without `fold` only `root`.
+ */
+export function recurseRoots(root: Ticket, tickets: Ticket[], index: string[], fold: string[], recurseDepth: number): Ticket[] {
+  const seen = new Set([root.key]);
+  const roots = [root];
+  for (let level = 0, row = [root]; row.length && level !== recurseDepth; level++) {
+    const next: Ticket[] = [];
+    for (const ticket of row) {
+      // The tree ignores depth, so every fold-type ticket under `ticket` shows; the topmost ones are its next level.
+      (function collect({ children }: TreeNode) {
+        for (const child of children) {
+          if (child.ticket.type === null || !fold.includes(child.ticket.type)) collect(child);
+          else if (!seen.has(child.ticket.key)) {
+            seen.add(child.ticket.key);
+            next.push(child.ticket);
+          }
+        }
+      })(selectTree(ticket, tickets, index, { fold, depth: -1, peek: 0 }));
+    }
+    roots.push(...next);
+    row = next;
+  }
+  return roots;
+}

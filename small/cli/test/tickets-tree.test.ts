@@ -44,7 +44,8 @@ const smh = (...args: string[]) => run(graph, ...args);
 
 const lines = (...rows: string[]) => rows.join("\n") + "\n";
 
-const g = (...args: string[]) => smh("tickets", "graph", "graph", ...args);
+// These tests check one tree; recursion has its own tests.
+const g = (...args: string[]) => smh("tickets", "graph", "graph", "--recurse-depth=0", ...args);
 
 const everything = lines(
   "graph [objective, running]",
@@ -131,7 +132,7 @@ test("fold keeps fold-type descendants behind hidden tickets", async () => {
     "root/sub/research.tt.md": ticket("research", "ready"),
     "root/sub/research/deep/objective.tt.md": ticket("objective", "backlog"),
   });
-  const { stdout, code } = await run(cwd, "tickets", "graph", "root", "--fold=objective", "--depth=3");
+  const { stdout, code } = await run(cwd, "tickets", "graph", "root", "--recurse-depth=0", "--fold=objective", "--depth=3");
   expect(code).toBe(0);
   expect(stdout).toBe(lines(
     "root [objective, running]",
@@ -177,7 +178,7 @@ test("peek 1 shows one level behind folds", async () => {
     "root/sub/change.tt.md": ticket("change", "ready"),
     "root/sub/change/spike.tt.md": ticket("spike", "ready"),
   });
-  const { stdout } = await run(cwd, "tickets", "graph", "root", "--fold=objective", "--depth=-1", "--peek-depth=1");
+  const { stdout } = await run(cwd, "tickets", "graph", "root", "--recurse-depth=0", "--fold=objective", "--depth=-1", "--peek-depth=1");
   expect(stdout).toBe(lines(
     "root [objective, running]",
     "  sub [objective, ready]",
@@ -194,7 +195,7 @@ test("peek restarts at a nested fold type", async () => {
     "root/sub/change/deep/objective.tt.md": ticket("objective", "backlog"),
     "root/sub/change/deep/spike.tt.md": ticket("spike", "ready"),
   });
-  const { stdout } = await run(cwd, "tickets", "graph", "root", "--fold=objective", "--depth=-1", "--peek-depth=1");
+  const { stdout } = await run(cwd, "tickets", "graph", "root", "--recurse-depth=0", "--fold=objective", "--depth=-1", "--peek-depth=1");
   expect(stdout).toBe(lines(
     "root [objective, running]",
     "  sub [objective, ready]",
