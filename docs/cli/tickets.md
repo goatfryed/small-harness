@@ -13,6 +13,7 @@ Repeat the option or supply a comma-separated list to select multiple types.
 
 Use `--peek-depth=<n>` to show `n` levels of other types behind a fold-type ticket instead of none.
 It defaults to 0; `-1` shows them without limit.
+Levels count below the nearest fold-type ticket; a nested fold-type ticket restarts the count.
 `--depth` still caps the whole tree, so peek never shows more than the depth allows.
 
 ```sh

@@ -185,6 +185,25 @@ test("peek 1 shows one level behind folds", async () => {
   ));
 });
 
+test("peek restarts at a nested fold type", async () => {
+  const cwd = await workspace({
+    ".tiny-ticket.yaml": 'paths:\n  - "**"\nindex: [objective]\n',
+    "root.tt.md": ticket("objective", "running"),
+    "root/sub/objective.tt.md": ticket("objective", "ready"),
+    "root/sub/change.tt.md": ticket("change", "ready"),
+    "root/sub/change/deep/objective.tt.md": ticket("objective", "backlog"),
+    "root/sub/change/deep/spike.tt.md": ticket("spike", "ready"),
+  });
+  const { stdout } = await run(cwd, "tickets", "graph", "root", "--fold=objective", "--depth=-1", "--peek-depth=1");
+  expect(stdout).toBe(lines(
+    "root [objective, running]",
+    "  sub [objective, ready]",
+    "    change [change, ready]",
+    "      deep [objective, backlog]",
+    "        spike [spike, ready]",
+  ));
+});
+
 test("peek -1 shows all behind folds", async () => {
   expect((await g("--depth=-1", "--fold=objective", "--peek-depth=-1")).stdout).toBe(everything);
 });
