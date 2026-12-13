@@ -6,6 +6,8 @@ import type { TreeNode } from "./tree.ts";
 export type Statuses = Record<string, { "mmd-class": string[]; icon: string }>;
 type IdEntry = { key: string; parts: string[]; length: number };
 type Edge = { needed: Ticket; needing: Ticket };
+/** What the markdown adds to the tree: which tickets show as folded, and the link to a ticket's own tree file. */
+export type Marks = { folded: Set<string>; link: (ticket: Ticket) => string | undefined };
 type Item = { ticket: Ticket; depth: number };
 
 const classDefs = [
@@ -126,10 +128,12 @@ function relativeLink(ticket: Ticket, root: Ticket): string {
   return posix.relative(posix.dirname(root.path), ticket.path);
 }
 
-function renderNodes(nodes: Ticket[], ids: Map<string, string>, root: Ticket, statuses: Statuses): string[] {
+const folder = (ticket: Ticket, folded: Set<string>) => folded.has(ticket.key) ? "📁 " : "";
+
+function renderNodes(nodes: Ticket[], ids: Map<string, string>, root: Ticket, statuses: Statuses, folded: Set<string>): string[] {
   return nodes.flatMap((ticket) => {
     const id = ids.get(ticket.key)!;
-    const label = (ticket.title ?? ticket.key).replaceAll('"', "&quot;");
+    const label = folder(ticket, folded) + (ticket.title ?? ticket.key).replaceAll('"', "&quot;");
     return [
       `${id}("${label}<br/>${iconFor(ticket, statuses)}")`,
       `click ${id} "${relativeLink(ticket, root)}"`,
@@ -160,27 +164,30 @@ function renderClasses(nodes: Ticket[], ids: Map<string, string>, statuses: Stat
   ];
 }
 
-function renderList(items: Item[], root: Ticket, statuses: Statuses): string[] {
-  return items.map(({ ticket, depth }) =>
-    `${"  ".repeat(depth)}- ${iconFor(ticket, statuses)} [${ticket.title ?? ticket.key}](${relativeLink(ticket, root)})`);
+function renderList(items: Item[], root: Ticket, statuses: Statuses, { folded, link }: Marks): string[] {
+  return items.map(({ ticket, depth }) => {
+    const href = link(ticket);
+    return `${"  ".repeat(depth)}- ${iconFor(ticket, statuses)} ${folder(ticket, folded)}[${ticket.title ?? ticket.key}](${relativeLink(ticket, root)})${href ? ` [tree](${href})` : ""}`;
+  });
 }
 
 /**
  * Renders the tree as markdown: a heading, a Mermaid flowchart, and a linked nested list with status icons.
  * Undirected lines follow the tree's folder edges; arrows point from a needed ticket to the ticket that needs it,
  * when both are in the tree. Links are relative to the root ticket's folder.
+ * `marks` add a folder icon to folded tickets and a `[tree](...)` link to list entries that have their own tree file.
  */
-export function renderMermaid(tree: TreeNode, statuses: Statuses): string {
+export function renderMermaid(tree: TreeNode, statuses: Statuses, marks: Marks = { folded: new Set(), link: () => undefined }): string {
   const root = tree.ticket;
   const { nodes, items, lines, edges } = flatten(tree);
   const ids = nodeIds(nodes);
   const graph = [
     "---", "config:", "  layout: elk", "---", "flowchart RL",
-    ...renderNodes(nodes, ids, root, statuses),
+    ...renderNodes(nodes, ids, root, statuses, marks.folded),
     ...lines.map(({ parent, child }) => `${ids.get(parent.key)!} --- ${ids.get(child.key)!}`),
     ...renderEdges(edges, ids),
     ...renderClasses(nodes, ids, statuses),
   ];
-  const list = renderList(items, root, statuses);
+  const list = renderList(items, root, statuses, marks);
   return `# ${root.title ?? root.key}\n\n\`\`\`mermaid\n${graph.join("\n")}\n\`\`\`\n\n${list.join("\n")}\n`;
 }
