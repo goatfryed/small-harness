@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
-import type { Ticket } from "../src/core/index.ts";
-import { renderTree } from "../src/core/render.ts";
+import type { Ticket } from "@small-harness/tiny-ticket/core";
+import { renderMermaid, type Statuses } from "../src/tickets/mermaid.ts";
+import { selectTree } from "../src/tickets/tree.ts";
+
+/** Renders the full tree from `root`, with the whole tree selected. */
+function renderTree(root: Ticket, all: Ticket[], statuses: Statuses, index: string[] = []): string {
+  return renderMermaid(selectTree(root, all, index, { fold: [], depth: -1, peek: -1 }), statuses);
+}
 
 function ticket(key: string, needs: string[] | null = [], options: {
   title?: string; status?: string;
@@ -127,7 +133,7 @@ test("unknown statuses use the fallback icon without a class", () => {
   expect(graph.split("\n").some((line) => line.startsWith("class "))).toBe(false);
 });
 
-test("lists hierarchy once and renders needs edges only within it", () => {
+test("lists hierarchy once and renders needs edges only within the tree", () => {
   const root = ticket("root.tt", ["a.tt", "outside/x.tt"]);
   const a = ticket("a.tt", ["root.tt"]);
   const group = ticket("group.tt", ["group/b.tt"]);
@@ -150,10 +156,13 @@ test("lists hierarchy once and renders needs edges only within it", () => {
   expect(text).toContain("tt_b --> tt_group");
   expect(text.split("\n").filter((line) => line === "tt_a --> tt_b")).toHaveLength(1);
   const subtree = renderTree(group, [root, a, group, b, outsideRoot, outside], statuses, ["root"]);
-  expect(subtree).not.toContain("tt_a");
+  // A needed ticket outside the subtree shows as a leaf with its needs arrow, but no folder line.
   expect(subtree).not.toContain("tt_root");
   expect(subtree).toContain("tt_group --- tt_b");
   expect(subtree).toContain("tt_b --> tt_group");
+  expect(subtree).toContain("tt_a --> tt_b");
+  expect(subtree).not.toContain("--- tt_a");
+  expect(subtree).toEndWith("    - ⚫ [a.tt](a.tt.md)\n");
 });
 
 test("resolves needs links by exact key and ignores missing links", () => {

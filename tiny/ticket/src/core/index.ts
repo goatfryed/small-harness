@@ -1,6 +1,5 @@
 import { mkdir, open, realpath, writeFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { renderTree } from "./render.ts";
 import { isFullWikilink, matchesRef } from "./refs.ts";
 import { validateTickets, type Finding } from "./validate.ts";
 import { configuration, type Config } from "./config.ts";
@@ -348,13 +347,18 @@ async function check(input: unknown, cwd: string, config: Config): Promise<{ fin
   return validateTickets(all, texts, config, refs);
 }
 
-export async function exportTree(ref: string, options: ToolOptions): Promise<string> {
+export { hierarchy } from "./hierarchy.ts";
+
+/** Loads all configured tickets and resolves `root` among them, for views built on the core. */
+export async function loadTickets(root: string, options: ToolOptions): Promise<{
+  root: Ticket;
+  tickets: Ticket[];
+  index: string[];
+  statuses: Config["statuses"];
+}> {
   const config = await configuration(options.cwd);
   const all = await tickets(options.cwd, config.paths);
-  const root = resolveTicket(all, ref, "Root");
-  const output = root.path.replace(/\.tt\.md$/, ".tree.md");
-  await writeFile(join(options.cwd, output), renderTree(root, all, config.statuses, config.index));
-  return output;
+  return { root: resolveTicket(all, root, "Root"), tickets: all, index: config.index, statuses: config.statuses };
 }
 
 /** Resolves to output matching the tool's `outputSchema`; a tool failure rejects with an `Error`. */

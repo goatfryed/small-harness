@@ -5,6 +5,20 @@
     "": {
       "name": "small-harness",
     },
+    "small/cli": {
+      "name": "@small-harness/smh",
+      "version": "0.0.0-develop",
+      "bin": {
+        "small-harness": "src/cli.ts",
+        "smh": "src/cli.ts",
+      },
+      "dependencies": {
+        "@small-harness/tiny-ticket": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "latest",
+      },
+    },
     "tiny/flow": {
       "name": "@small-harness/tiny-flow-opencode",
       "version": "0.0.0-develop",
@@ -180,6 +194,8 @@
     "@sigstore/tuf": ["@sigstore/tuf@4.0.2", "", { "dependencies": { "@sigstore/protobuf-specs": "^0.5.0", "tuf-js": "^4.1.0" } }, "sha512-TCAzTy0xzdP79EnxSjq9KQ3eaR7+FmudLC6eRKknVKZbV7ZNlGLClAAQb/HMNJ5n2OBNk2GT1tEmU0xuPr+SLQ=="],
 
     "@sigstore/verify": ["@sigstore/verify@3.1.1", "", { "dependencies": { "@sigstore/bundle": "^4.0.0", "@sigstore/core": "^3.2.1", "@sigstore/protobuf-specs": "^0.5.0" } }, "sha512-qv7+G3J2cc6wwFj3yKvXOamzqhMwSk1ogPGmhpS8iXllcPrJaIIBA+4HbttlHVu1pqWTdmaCH/WE7UOC51kdoA=="],
+
+    "@small-harness/smh": ["@small-harness/smh@workspace:small/cli"],
 
     "@small-harness/tiny-flow-opencode": ["@small-harness/tiny-flow-opencode@workspace:tiny/flow"],
 

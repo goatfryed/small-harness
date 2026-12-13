@@ -1,0 +1,25 @@
+{
+  "name": "@small-harness/smh",
+  "description": "The small-harness CLI: views over the tiny tools, such as ticket trees.",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goatfryed/small-harness.git",
+    "directory": "small/cli"
+  },
+  "bin": {
+    "smh": "src/cli.ts",
+    "small-harness": "src/cli.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bunx tsc --noEmit"
+  },
+  "dependencies": {
+    "@small-harness/tiny-ticket": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "version": "0.0.0-develop"
+}

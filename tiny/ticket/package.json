@@ -11,6 +11,9 @@
     "tt": "src/cli.ts",
     "tiny-ticket": "src/cli.ts"
   },
+  "exports": {
+    "./core": "./src/core/index.ts"
+  },
   "scripts": {
     "test": "bun test",
     "test:acceptance": "bun test --todo test/acceptance",

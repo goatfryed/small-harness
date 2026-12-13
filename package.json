@@ -1,7 +1,7 @@
 {
   "name": "small-harness",
   "private": true,
-  "workspaces": ["tiny/*"],
+  "workspaces": ["tiny/*", "small/*"],
   "scripts": {
     "test": "bun run --filter '*' test",
     "typecheck": "bun run --filter '*' typecheck"

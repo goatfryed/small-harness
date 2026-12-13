@@ -1,16 +1,14 @@
-import { dirname, relative } from "node:path";
-import type { Ticket } from "./index.ts";
-import { hierarchy } from "./hierarchy.ts";
+import { posix } from "node:path";
+import type { Ticket } from "@small-harness/tiny-ticket/core";
+import type { TreeNode } from "./tree.ts";
 
-type Statuses = Record<string, { "mmd-class": string[]; icon: string }>;
+/** Status styling from tiny-ticket's configuration: a list icon and Mermaid classes per status. */
+export type Statuses = Record<string, { "mmd-class": string[]; icon: string }>;
 type IdEntry = { key: string; parts: string[]; length: number };
 type Edge = { needed: Ticket; needing: Ticket };
-type Tree = {
-  nodes: Ticket[];
-  edges: Edge[];
-  hierarchyEdges: { parent: Ticket; child: Ticket }[];
-  items: { ticket: Ticket; depth: number }[];
-};
+/** What the markdown adds to the tree: which tickets show as folded, and the link to a ticket's own tree file. */
+export type Marks = { folded: (ticket: Ticket) => boolean; link: (ticket: Ticket) => string | undefined };
+type Item = { ticket: Ticket; depth: number };
 
 const classDefs = [
   "idea fill:#1A1A1A,stroke:#777D89,stroke-width:2px",
@@ -99,42 +97,23 @@ function nodeIds(tickets: Ticket[]): Map<string, string> {
   return numberCollisions(entries);
 }
 
-function walkTree(root: Ticket, tickets: Ticket[], indexNames: string[]): Tree {
-  const { parents } = hierarchy(tickets, indexNames);
-  const children = new Map<string, Ticket[]>();
-  for (const ticket of tickets) {
-    const parent = parents.get(ticket.key);
-    if (!parent) continue;
-    const siblings = children.get(parent) ?? [];
-    siblings.push(ticket);
-    children.set(parent, siblings);
-  }
-  const nodes = new Map<string, Ticket>();
-  const edges: Edge[] = [];
-  const hierarchyEdges: Tree["hierarchyEdges"] = [];
-  const items: Tree["items"] = [];
-
-  function visit(ticket: Ticket, depth: number) {
-    if (nodes.has(ticket.key)) return;
-    nodes.set(ticket.key, ticket);
-    items.push({ ticket, depth });
-    for (const child of children.get(ticket.key) ?? []) {
-      if (nodes.has(child.key)) continue;
-      hierarchyEdges.push({ parent: ticket, child });
+/** The tree's tickets in depth-first order, its folder lines, and the needs between its tickets. */
+function flatten(tree: TreeNode): { nodes: Ticket[]; items: Item[]; lines: { parent: Ticket; child: Ticket }[]; edges: Edge[] } {
+  const items: Item[] = [];
+  const lines: { parent: Ticket; child: Ticket }[] = [];
+  (function visit(node: TreeNode, depth: number) {
+    items.push({ ticket: node.ticket, depth });
+    for (const child of node.children) {
+      if (child.via === "hierarchy") lines.push({ parent: node.ticket, child: child.ticket });
       visit(child, depth + 1);
     }
-  }
-
-  visit(root, 0);
-  const byKey = new Map(tickets.map((ticket) => [ticket.key, ticket]));
-  for (const needing of nodes.values()) {
-    for (const relation of needing.needs ?? []) {
-      const resolved = byKey.get(relation.key);
-      const needed = resolved && nodes.get(resolved.key);
-      if (needed) edges.push({ needed, needing });
-    }
-  }
-  return { nodes: [...nodes.values()], edges, hierarchyEdges, items };
+  })(tree, 0);
+  const shown = new Map(items.map(({ ticket }) => [ticket.key, ticket]));
+  const edges = items.flatMap(({ ticket: needing }) => (needing.needs ?? []).flatMap(({ key }) => {
+    const needed = shown.get(key);
+    return needed ? [{ needed, needing }] : [];
+  }));
+  return { nodes: [...shown.values()], items, lines, edges };
 }
 
 function statusFor(ticket: Ticket, statuses: Statuses): Statuses[string] | undefined {
@@ -146,14 +125,15 @@ function iconFor(ticket: Ticket, statuses: Statuses): string {
 }
 
 function relativeLink(ticket: Ticket, root: Ticket): string {
-  const output = root.path.replace(/\.tt\.md$/, ".tree.md");
-  return relative(dirname(output), ticket.path).replaceAll("\\", "/");
+  return posix.relative(posix.dirname(root.path), ticket.path);
 }
 
-function renderNodes(nodes: Ticket[], ids: Map<string, string>, root: Ticket, statuses: Statuses): string[] {
+const folder = (ticket: Ticket, folded: Marks["folded"]) => folded(ticket) ? "📁 " : "";
+
+function renderNodes(nodes: Ticket[], ids: Map<string, string>, root: Ticket, statuses: Statuses, folded: Marks["folded"]): string[] {
   return nodes.flatMap((ticket) => {
     const id = ids.get(ticket.key)!;
-    const label = (ticket.title ?? ticket.key).replaceAll('"', "&quot;");
+    const label = folder(ticket, folded) + (ticket.title ?? ticket.key).replaceAll('"', "&quot;");
     return [
       `${id}("${label}<br/>${iconFor(ticket, statuses)}")`,
       `click ${id} "${relativeLink(ticket, root)}"`,
@@ -184,21 +164,30 @@ function renderClasses(nodes: Ticket[], ids: Map<string, string>, statuses: Stat
   ];
 }
 
-function renderList(items: Tree["items"], root: Ticket, statuses: Statuses): string[] {
-  return items.map(({ ticket, depth }) =>
-    `${"  ".repeat(depth)}- ${iconFor(ticket, statuses)} [${ticket.title ?? ticket.key}](${relativeLink(ticket, root)})`);
+function renderList(items: Item[], root: Ticket, statuses: Statuses, { folded, link }: Marks): string[] {
+  return items.map(({ ticket, depth }) => {
+    const href = link(ticket);
+    return `${"  ".repeat(depth)}- ${iconFor(ticket, statuses)} ${folder(ticket, folded)}[${ticket.title ?? ticket.key}](${relativeLink(ticket, root)})${href ? ` [tree](${href})` : ""}`;
+  });
 }
 
-export function renderTree(root: Ticket, all: Ticket[], statuses: Statuses, indexNames: string[] = []): string {
-  const tree = walkTree(root, all, indexNames);
-  const ids = nodeIds(tree.nodes);
+/**
+ * Renders the tree as markdown: a heading, a Mermaid flowchart, and a linked nested list with status icons.
+ * Undirected lines follow the tree's folder edges; arrows point from a needed ticket to the ticket that needs it,
+ * when both are in the tree. Links are relative to the root ticket's folder.
+ * `marks` add a folder icon to folded tickets and a `[tree](...)` link to list entries that have their own tree file.
+ */
+export function renderMermaid(tree: TreeNode, statuses: Statuses, marks: Marks = { folded: () => false, link: () => undefined }): string {
+  const root = tree.ticket;
+  const { nodes, items, lines, edges } = flatten(tree);
+  const ids = nodeIds(nodes);
   const graph = [
     "---", "config:", "  layout: elk", "---", "flowchart RL",
-    ...renderNodes(tree.nodes, ids, root, statuses),
-    ...tree.hierarchyEdges.map(({ parent, child }) => `${ids.get(parent.key)!} --- ${ids.get(child.key)!}`),
-    ...renderEdges(tree.edges, ids),
-    ...renderClasses(tree.nodes, ids, statuses),
+    ...renderNodes(nodes, ids, root, statuses, marks.folded),
+    ...lines.map(({ parent, child }) => `${ids.get(parent.key)!} --- ${ids.get(child.key)!}`),
+    ...renderEdges(edges, ids),
+    ...renderClasses(nodes, ids, statuses),
   ];
-  const list = renderList(tree.items, root, statuses);
+  const list = renderList(items, root, statuses, marks);
   return `# ${root.title ?? root.key}\n\n\`\`\`mermaid\n${graph.join("\n")}\n\`\`\`\n\n${list.join("\n")}\n`;
 }
