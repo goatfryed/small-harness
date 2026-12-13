@@ -11,8 +11,8 @@ export type TreeOptions = {
 };
 
 /**
- * Selects the tree from `root`: its hierarchy descendants, plus tickets outside them that a shown ticket needs.
- * Each ticket appears once, at its first place in depth-first order.
+ * Selects the tree from `root`: its hierarchy descendants, plus tickets outside them that one of them needs, as leaves.
+ * Each ticket appears once: at its folder place, or under the first ticket in depth-first order that needs it.
  */
 export function selectTree(root: Ticket, tickets: Ticket[], index: string[], options: TreeOptions): TreeNode {
   return fold(walk(root, tickets, index), options);
@@ -28,16 +28,18 @@ function walk(root: Ticket, tickets: Ticket[], index: string[]): TreeNode {
     for (const child of children.get(ticket.key) ?? []) claim(child);
   })(root);
 
-  const visited = new Set<string>();
+  // Needed tickets outside the folders are leaves: their own trees belong to their own roots.
+  const shown = new Set(inFolders);
   function visit(ticket: Ticket, via: TreeNode["via"]): TreeNode {
-    visited.add(ticket.key);
     const node: TreeNode = { ticket, via, children: [] };
-    for (const child of children.get(ticket.key) ?? []) {
-      if (!visited.has(child.key)) node.children.push(visit(child, "hierarchy"));
-    }
+    if (via === "needs") return node;
+    for (const child of children.get(ticket.key) ?? []) node.children.push(visit(child, "hierarchy"));
     for (const { key } of ticket.needs ?? []) {
       const needed = byKey.get(key);
-      if (needed && !inFolders.has(key) && !visited.has(key)) node.children.push(visit(needed, "needs"));
+      if (needed && !shown.has(key)) {
+        shown.add(key);
+        node.children.push(visit(needed, "needs"));
+      }
     }
     return node;
   }

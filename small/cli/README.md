@@ -7,7 +7,8 @@ Views over the tiny tools for developers and agents.
 ## `smh tickets tree <root>`
 
 Prints the ticket tree from a root ticket as indented console text, one ticket per line with its type and status.
-The tree follows tiny-ticket's folder hierarchy, plus tickets outside it that a shown ticket needs; those show by key.
+The tree follows tiny-ticket's folder hierarchy, plus tickets outside it that a ticket in it needs.
+Those show by key, as leaves under the first ticket that needs them.
 Run it where tiny-ticket's configuration lives.
 
 - `--fold=<type>`: ticket types whose levels the peek depth counts; repeatable or a comma list.

@@ -15,8 +15,8 @@ async function ticketsTree(args: string[]): Promise<string> {
       "peek-depth": { type: "string", default: "1" },
     },
   });
+  if (positionals.length !== 1 || !/^(-1|\d+)$/.test(values["peek-depth"])) throw new Error(usage);
   const peekDepth = Number(values["peek-depth"]);
-  if (positionals.length !== 1 || !Number.isInteger(peekDepth) || peekDepth < -1) throw new Error(usage);
   const fold = values.fold.flatMap((value) => value.split(",")).map((type) => type.trim()).filter(Boolean);
   const { root, tickets, index } = await loadTickets(positionals[0]!, { cwd: process.cwd() });
   return renderPlain(selectTree(root, tickets, index, { fold, peekDepth }), index);
