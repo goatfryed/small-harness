@@ -57,7 +57,7 @@ function fold(root: TreeNode, { fold, depth, peek }: TreeOptions): TreeNode {
     if (depth !== -1 && level > depth) return [];
     const nextRoom = level > 0 && isFold(node) ? peek : room === null || room === -1 ? room : Math.max(room - 1, 0);
     const children = node.children.flatMap((child) => select(child, level + 1, nextRoom));
-    if (room !== null && room === 0 && !isFold(node)) return children;
+    if (room === 0 && !isFold(node)) return children;
     return [{ ...node, children }];
   }
   return select(root, 0, null)[0]!;
