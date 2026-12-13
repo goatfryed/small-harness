@@ -18,7 +18,7 @@ beforeAll(async () => {
       "# Draft the tool API\n\n## Abstract\n\nDraft it.\n",
     ),
     [`${FILE_MODEL}.md`]: ticket(
-      `type: change\nstatus: running\nassignee: ses_abc123\npriority: high\nblocked-by:\n  - "[[${API_DRAFT}]]"`,
+      `type: change\nstatus: running\nassignee: ses_abc123\npriority: high\nneeds:\n  - "[[${API_DRAFT}]]"`,
       "Intro before the title.\n\n# Define the file model\n\n## Abstract\n\n# Not the title\n",
     ),
     "docs/work/tasks/file-model/notes.md": "# Notes\n\nNot a ticket.\n",
@@ -85,13 +85,13 @@ describe("query", () => {
     expect(result.tickets[0].title).toBe(title);
   });
 
-  test("returns one-hop blockers and their statuses, even when filtered out", async () => {
+  test("returns one-hop needs and their statuses, even when filtered out", async () => {
     expect(await one(FILE_MODEL)).toMatchObject({
-      blockedBy: [{ key: API_DRAFT, status: "review" }],
+      needs: [{ key: API_DRAFT, status: "review" }],
     });
-    const blocker = await one(API_DRAFT);
-    expect(blocker.blockedBy).toEqual([]);
-    for (const field of ["dependencies", "dependents", "blocks"]) expect(blocker[field]).toBeUndefined();
+    const needed = await one(API_DRAFT);
+    expect(needed.needs).toEqual([]);
+    for (const field of ["dependencies", "dependents", "blocks"]) expect(needed[field]).toBeUndefined();
   });
 
   describe("ticket filter", () => {
@@ -137,16 +137,16 @@ describe("query", () => {
     expect(keys(await query({ assignee: [null] }))).toEqual(ALL.filter((k) => k !== FILE_MODEL));
   });
 
-  test("blocked and blocking select by links regardless of status", async () => {
-    expect(keys(await query({ blocked: true }))).toEqual([FILE_MODEL]);
-    expect(keys(await query({ blocked: false }))).toEqual(ALL.filter((k) => k !== FILE_MODEL));
-    expect(keys(await query({ blocking: true }))).toEqual([API_DRAFT]);
-    expect(keys(await query({ blocking: false }))).toEqual(ALL.filter((k) => k !== API_DRAFT));
+  test("needing and needed select by links regardless of status", async () => {
+    expect(keys(await query({ needing: true }))).toEqual([FILE_MODEL]);
+    expect(keys(await query({ needing: false }))).toEqual(ALL.filter((k) => k !== FILE_MODEL));
+    expect(keys(await query({ needed: true }))).toEqual([API_DRAFT]);
+    expect(keys(await query({ needed: false }))).toEqual(ALL.filter((k) => k !== API_DRAFT));
   });
 
   test("filters combine", async () => {
     expect(keys(await query({ type: ["change"], status: ["open"] }))).toEqual([OTHER_CHANGE]);
-    expect(keys(await query({ ticket: ["change"], blocked: true }))).toEqual([FILE_MODEL]);
+    expect(keys(await query({ ticket: ["change"], needing: true }))).toEqual([FILE_MODEL]);
   });
 });
 
@@ -172,11 +172,11 @@ describe("query reading", () => {
       [`${ok}.md`]: ticket("type: change\nstatus: open", "# Fine\n"),
       "docs/missing-fields.tt.md": ticket("assignee: ses_x", "# Missing fields\n"),
       "docs/wrong-types.tt.md": ticket(
-        "type: [a, b]\nstatus: 3\nassignee: { who: x }\nblocked-by: not-a-list",
+        "type: [a, b]\nstatus: 3\nassignee: { who: x }\nneeds: not-a-list",
         "# Wrong types\n",
       ),
       "docs/mixed-links.tt.md": ticket(
-        `type: change\nstatus: open\nblocked-by:\n  - "[[${ok}]]"\n  - "[[docs/missing-fields.tt]]"\n  - "[[docs/absent.tt]]"\n  - plain text\n  - 42`,
+        `type: change\nstatus: open\nneeds:\n  - "[[${ok}]]"\n  - "[[docs/missing-fields.tt]]"\n  - "[[docs/absent.tt]]"\n  - plain text\n  - 42`,
       ),
       "docs/no-frontmatter.tt.md": "# Just a body\n",
       "docs/broken-yaml.tt.md": "---\ntype: [unclosed\nstatus: open\n---\n# Broken YAML\n",
@@ -197,19 +197,19 @@ describe("query reading", () => {
 
   test("missing fields are null, and missing relation lists are empty", async () => {
     expect(await get("docs/missing-fields.tt")).toMatchObject({
-      type: null, status: null, assignee: "ses_x", blockedBy: [], title: "Missing fields",
+      type: null, status: null, assignee: "ses_x", needs: [], title: "Missing fields",
     });
   });
 
   test("fields of the wrong type are null", async () => {
     expect(await get("docs/wrong-types.tt")).toMatchObject({
-      type: null, status: null, assignee: null, blockedBy: null, title: "Wrong types",
+      type: null, status: null, assignee: null, needs: null, title: "Wrong types",
     });
   });
 
   test("list entries that are not ticket wikilinks are ignored", async () => {
     expect(await get("docs/mixed-links.tt")).toMatchObject({
-      blockedBy: [
+      needs: [
         { key: ok, status: "open" },
         { key: "docs/missing-fields.tt", status: null },
         { key: "docs/absent.tt", status: null },
@@ -219,18 +219,18 @@ describe("query reading", () => {
 
   test("a file without frontmatter reads as all fields missing", async () => {
     expect(await get("docs/no-frontmatter.tt")).toMatchObject({
-      type: null, status: null, assignee: null, blockedBy: [], title: "Just a body",
+      type: null, status: null, assignee: null, needs: [], title: "Just a body",
     });
   });
 
   test("unparseable YAML reads as all fields unreadable", async () => {
     expect(await get("docs/broken-yaml.tt")).toMatchObject({
-      type: null, status: null, assignee: null, blockedBy: null, title: "Broken YAML",
+      type: null, status: null, assignee: null, needs: null, title: "Broken YAML",
     });
   });
 
   test("filters skip null fields instead of failing", async () => {
     expect(keys(await callTool("query", { type: ["change"] }, { cwd: tolerant }))).toEqual(["docs/mixed-links.tt", ok].sort());
-    expect(keys(await callTool("query", { blocked: true }, { cwd: tolerant }))).toEqual(["docs/mixed-links.tt"]);
+    expect(keys(await callTool("query", { needing: true }, { cwd: tolerant }))).toEqual(["docs/mixed-links.tt"]);
   });
 });

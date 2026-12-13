@@ -66,16 +66,16 @@ describe("tt mcp", () => {
     const ticket = {
       key: "docs/one.tt", wikilink: "[[docs/one.tt]]", path: "docs/one.tt.md",
       title: null, type: "change", status: "open", assignee: null,
-      blockedBy: [{ key: "docs/two.tt", status: null }],
+      needs: [{ key: "docs/two.tt", status: null }],
     };
     for (const tool of tools) {
       if (!tool.outputSchema) throw new Error(`Missing output schema for ${tool.name}`);
       const validate = new Ajv2020({ strict: false }).compile(tool.outputSchema);
       const output = tool.name !== "query" ? ticket : { tickets: [ticket] };
       expect(validate(output)).toBe(true);
-      const invalid = { ...ticket, blockedBy: [{ key: "docs/two.tt" }] };
+      const invalid = { ...ticket, needs: [{ key: "docs/two.tt" }] };
       expect(validate(tool.name !== "query" ? invalid : { tickets: [invalid] })).toBe(false);
-      const unreadable = { ...ticket, blockedBy: null };
+      const unreadable = { ...ticket, needs: null };
       expect(validate(tool.name !== "query" ? unreadable : { tickets: [unreadable] })).toBe(true);
     }
   });
@@ -116,11 +116,11 @@ describe("tt mcp", () => {
       expect((await client.callTool({ name: "update", arguments: { ticket: "one", assignee: "alice" } })).structuredContent)
         .toMatchObject({ assignee: "alice" });
       expect((await client.callTool({ name: "update", arguments: { ticket: "one", assignee: "bob" } })).isError).toBe(true);
-      const blocked = await client.callTool({ name: "update", arguments: { ticket: "one", blockedBy: ["[[docs/missing.tt]]"] } });
-      expect(blocked.isError).toBeFalsy();
-      expect(blocked.structuredContent).toMatchObject({ blockedBy: [{ key: "docs/missing.tt", status: null }] });
-      const cleared = await client.callTool({ name: "update", arguments: { ticket: "one", blockedBy: [] } });
-      expect(cleared.structuredContent).toMatchObject({ blockedBy: [] });
+      const linked = await client.callTool({ name: "update", arguments: { ticket: "one", needs: ["[[docs/missing.tt]]"] } });
+      expect(linked.isError).toBeFalsy();
+      expect(linked.structuredContent).toMatchObject({ needs: [{ key: "docs/missing.tt", status: null }] });
+      const cleared = await client.callTool({ name: "update", arguments: { ticket: "one", needs: [] } });
+      expect(cleared.structuredContent).toMatchObject({ needs: [] });
     } finally {
       await client.close();
     }

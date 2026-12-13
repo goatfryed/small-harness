@@ -1,6 +1,6 @@
 {
   "name": "check",
-  "description": "Validate tickets: malformed frontmatter, deprecated `dependencies` or `blocks` fields, types or statuses not in the configuration, links to missing tickets, and conflicting folder index tickets. Without `ticket`, checks all tickets.",
+  "description": "Validate tickets: malformed frontmatter, removed `dependencies`, `blocks`, or `blocked-by` fields, types or statuses not in the configuration, links to missing tickets, and conflicting folder index tickets. Without `ticket`, checks all tickets.",
   "inputSchema": {
     "type": "object",
     "properties": {

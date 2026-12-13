@@ -65,29 +65,29 @@ describe("create", () => {
       type: "change",
       status: "refined",
       assignee: null,
-      blockedBy: [],
+      needs: [],
     });
   });
 
-  test("writes full blocker wikilinks and returns their current statuses", async () => {
+  test("writes full wikilinks for needs and returns their current statuses", async () => {
     const cwd = await workspace({
       ".tiny-ticket.yaml": config(["docs/work/**"]),
-      "docs/work/other/blocker.tt.md": ticket("type: change\nstatus: accepted"),
+      "docs/work/other/needed.tt.md": ticket("type: change\nstatus: accepted"),
     });
-    const blockedBy = ["[[docs/work/other/blocker.tt]]", "[[docs/work/missing.tt]]"];
-    const created = await callTool("create", { ...base, key: "docs/work/tasks/x", blockedBy }, { cwd });
-    expect(parseTicket(await read(cwd, "docs/work/tasks/x.tt.md")).frontmatter["blocked-by"]).toEqual(blockedBy);
-    expect(created.blockedBy).toEqual([
-      { key: "docs/work/other/blocker.tt", status: "accepted" },
+    const needs = ["[[docs/work/other/needed.tt]]", "[[docs/work/missing.tt]]"];
+    const created = await callTool("create", { ...base, key: "docs/work/tasks/x", needs }, { cwd });
+    expect(parseTicket(await read(cwd, "docs/work/tasks/x.tt.md")).frontmatter.needs).toEqual(needs);
+    expect(created.needs).toEqual([
+      { key: "docs/work/other/needed.tt", status: "accepted" },
       { key: "docs/work/missing.tt", status: null },
     ]);
     expect(await outputErrors("create", created)).toEqual([]);
   });
 
-  test.each(["docs/work/blocker.tt", "[[docs/work/blocker]]", "[[docs/work/blocker.tt.md]]"])(
-    "rejects a blocker that is not a full ticket wikilink: %s", async (blocker) => {
+  test.each(["docs/work/needed.tt", "[[docs/work/needed]]", "[[docs/work/needed.tt.md]]"])(
+    "rejects a need that is not a full ticket wikilink: %s", async (needed) => {
       const cwd = await board();
-      await toolError(callTool("create", { ...base, key: "docs/work/tasks/x", blockedBy: [blocker] }, { cwd }));
+      await toolError(callTool("create", { ...base, key: "docs/work/tasks/x", needs: [needed] }, { cwd }));
       expect(await exists(cwd, "docs/work/tasks/x.tt.md")).toBe(false);
     },
   );

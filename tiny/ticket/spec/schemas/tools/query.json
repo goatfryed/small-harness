@@ -1,6 +1,6 @@
 {
   "name": "query",
-  "description": "Find tickets by key, status, type, assignee, and blocker link existence. All filters combine. Use `scope` to include parts of their bodies. Filter blocker statuses from the results in Code Mode.",
+  "description": "Find tickets by key, status, type, assignee, and existence of `needs` links. All filters combine. Use `scope` to include parts of their bodies. Filter the statuses of needed tickets from the results in Code Mode.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -35,13 +35,13 @@
         },
         "description": "Only tickets held by these identities; `null` for unassigned tickets."
       },
-      "blocked": {
+      "needing": {
         "type": "boolean",
-        "description": "Only tickets with blocker links (`true`), or without them (`false`)."
+        "description": "Only tickets with `needs` links (`true`), or without them (`false`)."
       },
-      "blocking": {
+      "needed": {
         "type": "boolean",
-        "description": "Only tickets linked as blockers by other tickets (`true`), or not linked as blockers (`false`)."
+        "description": "Only tickets some other ticket needs (`true`), or that no ticket needs (`false`)."
       },
       "scope": {
         "type": "array",

@@ -23,15 +23,15 @@ function frontmatterFindings(path: string, text: string): Finding[] {
   for (const field of ["type", "status"]) {
     if (typeof fields[field] !== "string") add(`${field} must be a string`);
   }
-  for (const field of ["dependencies", "blocks"]) {
+  for (const field of ["dependencies", "blocks", "blocked-by"]) {
     if (Object.hasOwn(fields, field)) findings.push({
       path, rule: "unknown-field", severity: "error", message: `Unknown field: ${field}`,
     });
   }
-  const blockedBy = fields["blocked-by"];
-  if (blockedBy !== undefined && (!Array.isArray(blockedBy) ||
-      !blockedBy.every(isFullWikilink))) {
-    add("blocked-by must be a list of ticket wikilinks");
+  const needs = fields.needs;
+  if (needs !== undefined && (!Array.isArray(needs) ||
+      !needs.every(isFullWikilink))) {
+    add("needs must be a list of ticket wikilinks");
   }
   return findings;
 }
@@ -42,7 +42,7 @@ function linkFindings(ticket: Ticket, resolveLink: (key: string) => Ticket[]): F
     findings.push({ path: ticket.path, rule, severity, message });
   };
 
-  for (const { key } of ticket.blockedBy ?? []) {
+  for (const { key } of ticket.needs ?? []) {
     const matches = resolveLink(key);
     if (!matches.length) add("missing-link", `No ticket matches ${key}`);
     else if (matches.length > 1) {

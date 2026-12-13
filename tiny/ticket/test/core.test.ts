@@ -4,16 +4,16 @@ import { join } from "node:path";
 import { NotImplementedError, runTool, type ToolName } from "../src/core/index.ts";
 import { config, ticket, workspace } from "./acceptance/harness.ts";
 
-test("null relations are unreadable and valid links retain a null blocker status", async () => {
+test("null relations are unreadable and valid links retain a null status", async () => {
   const cwd = await workspace({
     ".tiny-ticket.yaml": config(["docs/**"]),
-    "docs/blocker.tt.md": ticket("blocked-by: null"),
-    "docs/target.tt.md": ticket('type: change\nstatus: open\nblocked-by:\n  - "[[docs/blocker.tt]]"'),
+    "docs/needed.tt.md": ticket("needs: null"),
+    "docs/target.tt.md": ticket('type: change\nstatus: open\nneeds:\n  - "[[docs/needed.tt]]"'),
   });
-  const result = await runTool("query", {}, { cwd }) as { tickets: { key: string; blockedBy: unknown }[] };
-  expect(result.tickets.find((t) => t.key === "docs/blocker.tt")?.blockedBy).toBeNull();
+  const result = await runTool("query", {}, { cwd }) as { tickets: { key: string; needs: unknown }[] };
+  expect(result.tickets.find((t) => t.key === "docs/needed.tt")?.needs).toBeNull();
   expect(result.tickets.find((t) => t.key === "docs/target.tt")).toMatchObject({
-    blockedBy: [{ key: "docs/blocker.tt", status: null }],
+    needs: [{ key: "docs/needed.tt", status: null }],
   });
 });
 
@@ -32,7 +32,7 @@ test("empty frontmatter has missing fields and retains the body title", async ()
     "docs/empty.tt.md": "---\n---\n# Title\n",
   });
   const result = await runTool("query", {}, { cwd }) as { tickets: unknown[] };
-  expect(result.tickets[0]).toMatchObject({ title: "Title", type: null, blockedBy: [] });
+  expect(result.tickets[0]).toMatchObject({ title: "Title", type: null, needs: [] });
 });
 
 test("create refuses a directory symlink outside the working directory", async () => {

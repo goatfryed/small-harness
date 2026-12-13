@@ -4,7 +4,7 @@ import { hierarchy } from "./hierarchy.ts";
 
 type Statuses = Record<string, { "mmd-class": string[]; icon: string }>;
 type IdEntry = { key: string; parts: string[]; length: number };
-type Edge = { blocker: Ticket; blocked: Ticket };
+type Edge = { needed: Ticket; needing: Ticket };
 type Tree = {
   nodes: Ticket[];
   edges: Edge[];
@@ -127,11 +127,11 @@ function walkTree(root: Ticket, tickets: Ticket[], indexNames: string[]): Tree {
 
   visit(root, 0);
   const byKey = new Map(tickets.map((ticket) => [ticket.key, ticket]));
-  for (const blocked of nodes.values()) {
-    for (const relation of blocked.blockedBy ?? []) {
+  for (const needing of nodes.values()) {
+    for (const relation of needing.needs ?? []) {
       const resolved = byKey.get(relation.key);
-      const blocker = resolved && nodes.get(resolved.key);
-      if (blocker) edges.push({ blocker, blocked });
+      const needed = resolved && nodes.get(resolved.key);
+      if (needed) edges.push({ needed, needing });
     }
   }
   return { nodes: [...nodes.values()], edges, hierarchyEdges, items };
@@ -162,8 +162,8 @@ function renderNodes(nodes: Ticket[], ids: Map<string, string>, root: Ticket, st
 }
 
 function renderEdges(edges: Edge[], ids: Map<string, string>): string[] {
-  return edges.map(({ blocker, blocked }) =>
-    `${ids.get(blocker.key)!} --> ${ids.get(blocked.key)!}`);
+  return edges.map(({ needed, needing }) =>
+    `${ids.get(needed.key)!} --> ${ids.get(needing.key)!}`);
 }
 
 function renderClasses(nodes: Ticket[], ids: Map<string, string>, statuses: Statuses): string[] {

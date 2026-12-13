@@ -3,7 +3,7 @@
 Package `@small-harness/tiny-ticket`; CLI `tt` (or `tiny-ticket`).
 
 A kanban board of markdown files.
-Tickets are plain markdown files with frontmatter; tiny-ticket lists them by status, moves them, and tracks blockers.
+Tickets are plain markdown files with frontmatter; tiny-ticket lists them by status, moves them, and tracks what they need.
 People read and edit the same files anywhere, such as in Obsidian.
 
 > **Status:** draft. Nothing is implemented; the tool contract is being shaped.
@@ -11,14 +11,14 @@ People read and edit the same files anywhere, such as in Obsidian.
 ## Concepts
 
 - **Ticket:** a markdown file ending in `.tt.md`, with frontmatter carrying at least `type` and `status`,
-  and optionally `blocked-by` and `assignee`.
+  and optionally `needs` and `assignee`.
   The body is yours; tiny-ticket does not own or rewrite it.
 - **Status:** a board column. Any status can move to any other.
   What statuses mean belongs to your skills or workflows, not to tiny-ticket.
-- **Blockers:** tickets listed in `blocked-by` on the blocked ticket.
-  Task processing decides what their statuses mean and whether to remove a link.
+- **Needs:** tickets listed in `needs` on the needing ticket, whose output it needs.
+  A need does not gate starting; task processing decides what statuses mean and whether to remove a link.
 - **Hierarchy:** tickets belong to their folder's index ticket, or the nearest index above it.
-  Blockers are separate from this tree.
+  Needs are separate from this tree.
 
 ## Packages
 

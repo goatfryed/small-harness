@@ -12,9 +12,9 @@ This document describes the behavior the schemas cannot express.
 
 | Tool | Purpose |
 | --- | --- |
-| [`query`](schemas/tools/query.json) `({ ticket?, status?, type?, assignee?, blocked?, blocking?, scope? })` → `{ tickets }` | Tickets matching the filters, optionally with parts of their bodies. |
-| [`update`](schemas/tools/update.json) `({ ticket, status?, assignee?, steal?, blockedBy? })` → TicketSummary | Set a ticket's status, assignee, or blockers, with a guard against taking it from someone else. |
-| [`create`](schemas/tools/create.json) `({ key, type, body, status?, blockedBy? })` → TicketSummary | Create `{key}.tt.md` with a caller-written body. |
+| [`query`](schemas/tools/query.json) `({ ticket?, status?, type?, assignee?, needing?, needed?, scope? })` → `{ tickets }` | Tickets matching the filters, optionally with parts of their bodies. |
+| [`update`](schemas/tools/update.json) `({ ticket, status?, assignee?, steal?, needs? })` → TicketSummary | Set a ticket's status, assignee, or needs, with a guard against taking it from someone else. |
+| [`create`](schemas/tools/create.json) `({ key, type, body, status?, needs? })` → TicketSummary | Create `{key}.tt.md` with a caller-written body. |
 | [`check`](schemas/tools/check.json) `({ ticket? })` → `{ findings }` | Validate tickets against the configuration and ticket rules. |
 
 The MCP server exposes these tools; registered as the server `tinyticket`,
@@ -25,10 +25,10 @@ CLI commands use the short names: `tt query --status approved --json`.
 
 In OpenCode Code Mode, the tools are called as `tools.tinyticket.{name}(input)`.
 Each tool returns the structured output its `outputSchema` describes and throws on failure,
-so scripts can chain calls without parsing text. For example, create a ticket with a blocker:
+so scripts can chain calls without parsing text. For example, create a ticket that needs another:
 
 ```js
-const t = await tools.tinyticket.create({ type: "change", key: "docs/work/agent-teams/tiny-ticket/tasks/file-model/change", status: "refined", body, blockedBy: ["[[docs/work/agent-teams/tiny-ticket/tasks/api-draft.tt]]"] });
+const t = await tools.tinyticket.create({ type: "change", key: "docs/work/agent-teams/tiny-ticket/tasks/file-model/change", status: "refined", body, needs: ["[[docs/work/agent-teams/tiny-ticket/tasks/api-draft.tt]]"] });
 ```
 
 ## Configuration
@@ -82,11 +82,11 @@ index: [objective, task, change, spike]
 - The frontmatter fields tiny-ticket manages are specified in [ticket.schema.json](schemas/ticket.schema.json).
   [examples/board](examples/board), run from that folder, shows a folder-derived tree:
   `objective.tt.md` is the parent of `api-draft.tt.md` and `file-model/change.tt.md`.
-  The API draft also blocks the file model, which keeps its notes beside it.
+  The file model needs the API draft and keeps its notes beside it.
 
 ## Hierarchy
 
-The hierarchy is derived from ticket locations, not from blockers.
+The hierarchy is derived from ticket locations, not from needs.
 Only configured ticket files participate.
 For each folder, its index ticket is selected in this order:
 
@@ -113,7 +113,7 @@ The beside ticket wins the latter conflict.
 - The `ticket` filter of `query` and `check` is generous: each entry matches every ticket it could mean,
   including both an exact key and the tickets it is an ending of, or is a key glob when it contains `*`, `?`, or `[`.
 - Outputs and files always use the full forms: tools return `key`, `wikilink`, and `path`,
-  and `blockedBy` inputs must be full wikilinks, never shortened.
+  and `needs` inputs must be full wikilinks, never shortened.
   A stored link breaks only when its ticket moves; `check` reports links that point to no ticket.
 
 ## Writing
@@ -132,7 +132,7 @@ Tickets are edited by hand, so reading is tolerant; writing is strict and follow
 - Every `*.tt.md` file matching `paths` is returned as a ticket, even if its frontmatter is missing or broken.
   One broken ticket never fails a read of the others.
 - `type`, `status`, and `assignee` are `null` when missing or not a string.
-- `blockedBy` is `[]` when `blocked-by` is missing, and `null` when present but not a list.
+- `needs` is `[]` when missing, and `null` when present but not a list.
   List entries that are not ticket wikilinks are ignored.
 - A file without frontmatter reads as all fields missing; unparseable YAML reads as all fields present but unreadable.
 - Fields are validated only where a process needs them, such as a write. `check` reports broken tickets.
@@ -193,30 +193,31 @@ statuses:
 `tt export` follows the folder-derived hierarchy from a root ticket and writes a linked Mermaid diagram and nested list.
 The output is written beside the root, replacing `.tt.md` with `.tree.md`; an existing export is overwritten.
 
-Blocker links are drawn as separate edges, not used to select children.
+`needs` links are drawn as separate edges, not used to select children.
 Only relationships whose endpoints are both in the exported subtree are drawn.
 Undirected lines show the folder-derived parent-child hierarchy.
-Solid arrows point from blocker to blocked ticket.
+Solid arrows point from the needed ticket to the ticket that needs it.
 The status icon appears on its own line in each node and beside each list entry.
 
-## Blockers
+## Needs
 
-The blocked ticket stores `blocked-by` as a list of full wikilinks, so Obsidian shows them as links.
+A ticket stores `needs` as a list of full wikilinks to tickets whose output it needs, so Obsidian shows them as links.
+A need does not gate starting the ticket.
 Why a relation exists belongs in the body, not in the link.
 
 ```yaml
-blocked-by:
+needs:
   - "[[docs/work/agent-teams/tiny-ticket/tasks/implement-auth.tt]]"
   - "[[docs/work/agent-teams/tiny-ticket/tasks/api-draft.tt]]"
 ```
 
-`create` and `update` accept `blockedBy` as an array of full wikilinks.
+`create` and `update` accept `needs` as an array of full wikilinks.
 An update replaces the whole list; `[]` clears it and omitting it leaves the list unchanged.
-Blockers can be in other folders, and a ticket can block several others.
+Needed tickets can be in other folders, and a ticket can be needed by several others.
 
-Results include `blockedBy` entries with each blocker's `key` and `status`, one hop only.
-A missing blocker has `null` status.
-The `blocked` and `blocking` filters test link existence, not blocker status.
-Callers filter blocker statuses in Code Mode.
-tiny-ticket gives statuses no meaning and never decides whether a block is lifted.
-`check` reports deprecated `dependencies` and `blocks` as `unknown-field` errors.
+Results include `needs` entries with each needed ticket's `key` and `status`, one hop only.
+A missing needed ticket has `null` status.
+The `needing` and `needed` filters test link existence, not status.
+Callers filter the statuses of needed tickets in Code Mode.
+tiny-ticket gives statuses no meaning and never decides whether a need is met.
+`check` reports the removed fields `dependencies`, `blocks`, and `blocked-by` as `unknown-field` errors.

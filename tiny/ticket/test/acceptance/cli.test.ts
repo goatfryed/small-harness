@@ -27,9 +27,9 @@ statuses:
   running: { mmd-class: [in_progress], icon: "🟠" }
   done: { mmd-class: [done, attention], icon: "⚠️" }
 `,
-    [`${ROOT}.md`]: ticket(`type: objective\nstatus: running\nblocked-by:\n  - "[[${API}]]"`, "# Ship the goal\n"),
+    [`${ROOT}.md`]: ticket(`type: objective\nstatus: running\nneeds:\n  - "[[${API}]]"`, "# Ship the goal\n"),
     [`${API}.md`]: ticket("type: change\nstatus: done", "# Draft the API\n"),
-    [`${CLI}.md`]: ticket(`type: change\nstatus: mystery\nblocked-by:\n  - "[[${API}]]"`, "# Build the CLI\n"),
+    [`${CLI}.md`]: ticket(`type: change\nstatus: mystery\nneeds:\n  - "[[${API}]]"`, "# Build the CLI\n"),
     [`${OUTSIDE}.md`]: ticket("type: change\nstatus: idea", "# Unrelated\n"),
     ...extra,
   });
@@ -44,9 +44,9 @@ describe("tt export", () => {
     expect(await exists(cwd, "docs/goal/objective.tree.md")).toBe(true);
   });
 
-  test("exports only the selected root and its hierarchy, not outside blockers", async () => {
+  test("exports only the selected root and its hierarchy, not outside needs", async () => {
     const cwd = await board({
-      "docs/chain/root.tt.md": ticket(`type: change\nstatus: idea\nblocked-by: ["[[${CLI}]]"]`, "# Chain root\n"),
+      "docs/chain/root.tt.md": ticket(`type: change\nstatus: idea\nneeds: ["[[${CLI}]]"]`, "# Chain root\n"),
     });
     expect((await tt(cwd, "export", "--root=docs/chain/root")).code).toBe(0);
     const text = await read(cwd, "docs/chain/root.tree.md");
@@ -67,8 +67,8 @@ describe("tt export", () => {
   });
 
   test.each([
-    ["blocked", "tt_api_change --> tt_objective"],
-    ["blocked sibling", "tt_api_change --> tt_cli_change"],
+    ["needed", "tt_api_change --> tt_objective"],
+    ["needed by sibling", "tt_api_change --> tt_cli_change"],
     ["hierarchy", "tt_objective --- tt_api_change"],
   ])("renders a %s edge", async (_kind, edge) => {
     const cwd = await board();

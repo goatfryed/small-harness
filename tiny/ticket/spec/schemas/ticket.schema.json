@@ -23,9 +23,9 @@
       ],
       "description": "Who holds the ticket: any string, not validated. Missing or `null` means unassigned."
     },
-    "blocked-by": {
+    "needs": {
       "type": "array",
-      "description": "Tickets that block this one, as full wikilinks.",
+      "description": "Tickets whose output this one needs, as full wikilinks. Does not gate starting.",
       "items": {
         "$ref": "#/$defs/ticketLink"
       }

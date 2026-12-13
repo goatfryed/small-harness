@@ -2,13 +2,13 @@ import { expect, test } from "bun:test";
 import type { Ticket } from "../src/core/index.ts";
 import { renderTree } from "../src/core/render.ts";
 
-function ticket(key: string, blockers: string[] | null = [], options: {
+function ticket(key: string, needs: string[] | null = [], options: {
   title?: string; status?: string;
 } = {}): Ticket {
   return {
     key, path: `${key}.md`, wikilink: `[[${key}]]`,
     title: options.title ?? key, type: "change", status: options.status ?? "idea", assignee: null,
-    blockedBy: blockers?.map((key) => ({ key, status: null })) ?? null,
+    needs: needs?.map((key) => ({ key, status: null })) ?? null,
   };
 }
 
@@ -127,7 +127,7 @@ test("unknown statuses use the fallback icon without a class", () => {
   expect(graph.split("\n").some((line) => line.startsWith("class "))).toBe(false);
 });
 
-test("lists hierarchy once and renders blocker edges only within it", () => {
+test("lists hierarchy once and renders needs edges only within it", () => {
   const root = ticket("root.tt", ["a.tt", "outside/x.tt"]);
   const a = ticket("a.tt", ["root.tt"]);
   const group = ticket("group.tt", ["group/b.tt"]);
@@ -156,7 +156,7 @@ test("lists hierarchy once and renders blocker edges only within it", () => {
   expect(subtree).toContain("tt_b --> tt_group");
 });
 
-test("resolves blocker links by exact key and ignores missing links", () => {
+test("resolves needs links by exact key and ignores missing links", () => {
   const root = ticket("docs/index.tt");
   const a = ticket("docs/a.tt", ["docs/b.tt", "missing.tt", "duplicate.tt"]);
   const b = ticket("docs/b.tt", null);

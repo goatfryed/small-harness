@@ -25,7 +25,7 @@ export type Ticket = {
   type: string | null;
   status: string | null;
   assignee: string | null;
-  blockedBy: { key: string; status: string | null }[] | null;
+  needs: { key: string; status: string | null }[] | null;
 };
 
 function title(body: string): string | null {
@@ -59,10 +59,10 @@ function summary(path: string, text: string): Ticket {
       data = null;
     }
   }
-  function blockers(): Ticket["blockedBy"] {
+  function needs(): Ticket["needs"] {
     if (!data) return null;
-    if (!Object.hasOwn(data, "blocked-by")) return [];
-    const value = data["blocked-by"];
+    if (!Object.hasOwn(data, "needs")) return [];
+    const value = data.needs;
     if (!Array.isArray(value)) return null;
     return value
       .filter(isFullWikilink)
@@ -75,7 +75,7 @@ function summary(path: string, text: string): Ticket {
     type: typeof data?.type === "string" ? data.type : null,
     status: typeof data?.status === "string" ? data.status : null,
     assignee: typeof data?.assignee === "string" ? data.assignee : null,
-    blockedBy: blockers(),
+    needs: needs(),
   };
 }
 
@@ -90,7 +90,7 @@ async function tickets(cwd: string, paths: Bun.Glob[]): Promise<Ticket[]> {
     summary(path, await Bun.file(join(cwd, path)).text())));
   const byKey = new Map(all.map((ticket) => [ticket.key, ticket]));
   for (const ticket of all) {
-    for (const blocker of ticket.blockedBy ?? []) blocker.status = byKey.get(blocker.key)?.status ?? null;
+    for (const need of ticket.needs ?? []) need.status = byKey.get(need.key)?.status ?? null;
   }
   return all;
 }
@@ -112,7 +112,7 @@ function inputObject(input: unknown, allowed: string[]): Record<string, unknown>
 }
 
 async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ tickets: Ticket[] }> {
-  const params = inputObject(input, ["ticket", "status", "type", "assignee", "blocked", "blocking"]);
+  const params = inputObject(input, ["ticket", "status", "type", "assignee", "needing", "needed"]);
   for (const field of ["ticket", "status", "type", "assignee"]) {
     const value = params[field];
     if (value !== undefined && (!Array.isArray(value) ||
@@ -120,7 +120,7 @@ async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ 
       throw new Error(`Invalid ${field}`);
     }
   }
-  for (const field of ["blocked", "blocking"]) {
+  for (const field of ["needing", "needed"]) {
     if (params[field] !== undefined && typeof params[field] !== "boolean") throw new Error(`Invalid ${field}`);
   }
   const all = await tickets(cwd, paths);
@@ -129,8 +129,8 @@ async function query(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<{ 
     (params.status === undefined || (ticket.status !== null && (params.status as string[]).includes(ticket.status))) &&
     (params.type === undefined || (ticket.type !== null && (params.type as string[]).includes(ticket.type))) &&
     (params.assignee === undefined || (params.assignee as (string | null)[]).includes(ticket.assignee)) &&
-    (params.blocked === undefined || params.blocked === ((ticket.blockedBy?.length ?? 0) > 0)) &&
-    (params.blocking === undefined || params.blocking === all.some((other) => other.blockedBy?.some(({ key }) => key === ticket.key)))
+    (params.needing === undefined || params.needing === ((ticket.needs?.length ?? 0) > 0)) &&
+    (params.needed === undefined || params.needed === all.some((other) => other.needs?.some(({ key }) => key === ticket.key)))
   ) };
 }
 
@@ -153,12 +153,12 @@ async function ticketDirectory(cwd: string, path: string): Promise<string> {
 }
 
 async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<Ticket> {
-  const params = inputObject(input, ["key", "type", "status", "body", "blockedBy"]);
+  const params = inputObject(input, ["key", "type", "status", "body", "needs"]);
   if (typeof params.key !== "string" || typeof params.type !== "string" ||
       typeof params.status !== "string" || typeof params.body !== "string") {
     throw new Error("Invalid create input");
   }
-  if (params.blockedBy !== undefined && !validBlockers(params.blockedBy)) throw new Error("Invalid blockedBy");
+  if (params.needs !== undefined && !validLinks(params.needs)) throw new Error("Invalid needs");
   if (!params.key || isAbsolute(params.key) || params.key.endsWith(".md") ||
       params.key.split("/").some((part) => !part || part === "." || part === "..")) {
     throw new Error("Invalid ticket key");
@@ -169,7 +169,7 @@ async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<T
   if (!paths.some((glob) => glob.match(path))) throw new Error(`Ticket is outside configured paths: ${path}`);
 
   const directory = await ticketDirectory(cwd, path);
-  const data = { type: params.type, status: params.status, ...(params.blockedBy === undefined ? {} : { "blocked-by": params.blockedBy }) };
+  const data = { type: params.type, status: params.status, ...(params.needs === undefined ? {} : { needs: params.needs }) };
   const text = `---\n${Bun.YAML.stringify(data, null, 2)}\n---\n${params.body}`;
   const file = await open(resolve(directory, path.split("/").at(-1)!), "wx");
   try {
@@ -181,18 +181,18 @@ async function create(input: unknown, cwd: string, paths: Bun.Glob[]): Promise<T
   return all.find((ticket) => ticket.key === key) ?? summary(path, text);
 }
 
-function validBlockers(value: unknown): value is string[] {
+function validLinks(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(isFullWikilink);
 }
 
 async function update(input: unknown, cwd: string, config: Config): Promise<Ticket> {
-  const params = inputObject(input, ["ticket", "status", "assignee", "steal", "blockedBy"]);
+  const params = inputObject(input, ["ticket", "status", "assignee", "steal", "needs"]);
   const hasStatus = Object.hasOwn(params, "status");
   const hasAssignee = Object.hasOwn(params, "assignee");
-  const hasBlockedBy = Object.hasOwn(params, "blockedBy");
-  if (typeof params.ticket !== "string" || (!hasStatus && !hasAssignee && !hasBlockedBy) ||
+  const hasNeeds = Object.hasOwn(params, "needs");
+  if (typeof params.ticket !== "string" || (!hasStatus && !hasAssignee && !hasNeeds) ||
       (hasStatus && typeof params.status !== "string") ||
-      (hasBlockedBy && !validBlockers(params.blockedBy)) ||
+      (hasNeeds && !validLinks(params.needs)) ||
       (hasAssignee && params.assignee !== null && typeof params.assignee !== "string") ||
       (Object.hasOwn(params, "steal") && (!hasAssignee || typeof params.steal !== "boolean"))) {
     throw new Error("Invalid update input");
@@ -209,7 +209,7 @@ async function update(input: unknown, cwd: string, config: Config): Promise<Tick
   const fields: [string, string | null | string[]][] = [];
   if (hasStatus) fields.push(["status", params.status as string]);
   if (hasAssignee && ticket.assignee !== params.assignee) fields.push(["assignee", params.assignee as string | null]);
-  if (hasBlockedBy) fields.push(["blocked-by", params.blockedBy as string[]]);
+  if (hasNeeds) fields.push(["needs", params.needs as string[]]);
   if (!fields.length) return ticket;
   const path = join(cwd, ticket.path);
   const text = await Bun.file(path).text();
@@ -221,7 +221,7 @@ async function update(input: unknown, cwd: string, config: Config): Promise<Tick
     if (doc.errors.length || (doc.contents && !isMap(doc.contents))) throw new Error("Invalid ticket frontmatter");
     const map = isMap(doc.contents) ? doc.contents : null;
     const pair = map?.items.find((item) => item.key && "value" in item.key && item.key.value === field);
-    if (pair?.value && !isScalar(pair.value) && !isAlias(pair.value) && !(field === "blocked-by" && isSeq(pair.value))) {
+    if (pair?.value && !isScalar(pair.value) && !isAlias(pair.value) && !(field === "needs" && isSeq(pair.value))) {
       throw new Error(`Cannot safely update non-scalar ${field}`);
     }
     if (pair?.value && (isScalar(pair.value) || isSeq(pair.value)) && pair.value.anchor) {
@@ -236,8 +236,8 @@ async function update(input: unknown, cwd: string, config: Config): Promise<Tick
     if (pair?.value && "range" in pair.value && pair.value.range) {
       const [start, end] = pair.value.range;
       const original = source.slice(start, end);
-      if (field === "blocked-by" && isSeq(pair.value) && /(^|\s)#/.test(original)) {
-        throw new Error("Cannot safely update commented blocked-by list");
+      if (field === "needs" && isSeq(pair.value) && /(^|\s)#/.test(original)) {
+        throw new Error("Cannot safely update commented needs list");
       }
       const blockComment = /^[|>][^\r\n]*?(\s+#[^\r\n]*)/.exec(original)?.[1] ?? "";
       source = source.slice(0, start) + (start === end ? " " : "") + value +

@@ -10,7 +10,7 @@
     "type",
     "status",
     "assignee",
-    "blockedBy"
+    "needs"
   ],
   "properties": {
     "key": {
@@ -51,9 +51,9 @@
       ],
       "description": "Who holds the ticket, or `null`. Any string; tiny-ticket does not validate identities."
     },
-    "blockedBy": {
+    "needs": {
       "type": ["array", "null"],
-      "description": "One-hop blockers from this ticket's `blocked-by` links, with their current status. Missing blockers have null status; a malformed list reads as null.",
+      "description": "One-hop tickets this ticket needs, from its `needs` links, with their current status. Missing tickets have null status; a malformed list reads as null.",
       "items": {
         "type": "object",
         "required": ["key", "status"],

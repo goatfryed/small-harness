@@ -2,7 +2,7 @@
 type: change
 status: running
 assignee: ses_abc123
-blocked-by:
+needs:
   - "[[api-draft.tt]]"
 ---
 # Define the file model

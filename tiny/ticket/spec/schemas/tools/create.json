@@ -26,9 +26,9 @@
         "type": "string",
         "description": "Initial status. Defaults to the first configured status."
       },
-      "blockedBy": {
+      "needs": {
         "type": "array",
-        "description": "Blockers as full ticket wikilinks, stored as `blocked-by`.",
+        "description": "Tickets whose output this one needs, as full ticket wikilinks.",
         "items": {
           "type": "string",
           "pattern": "^\\[\\[(?!\\.\\.?/)(?!.*/\\.\\.?/)[^/\\[\\]*?]+(?:/[^/\\[\\]*?]+)*\\.tt\\]\\]$"
